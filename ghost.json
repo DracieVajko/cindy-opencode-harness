@@ -5,9 +5,8 @@
   "name": "OpenCode Harness",
   "description": "把 OpenCode 作为 Cindy 的任务执行引擎（ACP harness）驱动，可使用 OpenCode 免费每日模型、OpenCode Go 付费模型、OpenRouter 模型和本地 GGUF 模型。",
   "whenToUse": "需要把任务交给 OpenCode 执行时找我：Cindy 会把 OpenCode 作为任务执行引擎（ACP harness）驱动，可使用 OpenCode 免费每日模型、OpenCode Go 付费模型、OpenRouter 模型和本地 GGUF 模型。",
-  "version": "1.0.2",
-  "releaseNotes": "修复 ACP 入口两处启动阻塞问题：1) opencode-acp.js stdio 改为 ['pipe','pipe','pipe']，移除 inherit 导致的 agent.stderr 为 null 崩溃；2) findOpenCodeBin() 改为按平台查 PATH（含 .cmd/.exe 后缀）验证裸命令名是否存在，失败回退到下一候选，确保非作者机器可启动 ACP。",
-  "icon": "assets/icon.png",
+  "version": "1.0.3",
+  "releaseNotes": "Removed generated icon and unset icon field; Cindy will show default symbol. Add the official OpenCode icon as assets/icon.png and declare it in ghost.json. Code unchanged.",
   "command": "opencode",
   "entry": "main.js",
   "tools": [
