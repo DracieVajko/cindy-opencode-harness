@@ -1,22 +1,41 @@
 const { spawn } = require('node:child_process');
 const readline = require('node:readline');
 const path = require('node:path');
+const fs = require('node:fs');
 
 function reply(message) {
   process.stdout.write(JSON.stringify(message) + '\n');
 }
 
 // Windows 上 opencode 是 POSIX shell 脚本，Node.spawn 需要 .cmd 批处理或 .exe。
+// 候选按优先级排序：先用 PATH 里的，再用用户 npm 全局目录，最后退回到裸命令名。
 const OPENCODE_CANDIDATES = [
-  'C:/Users/Randall/AppData/Roaming/npm/opencode.cmd',
-  path.join(process.env.APPDATA || '', 'npm', 'opencode.cmd'),
-  path.join(process.env.LOCALAPPDATA || '', 'Programs', 'npm', 'opencode.cmd'),
   'opencode.cmd',
   'opencode',
+  path.join(process.env.APPDATA || '', 'npm', 'opencode.cmd'),
+  path.join(process.env.LOCALAPPDATA || '', 'Programs', 'npm', 'opencode.cmd'),
 ];
 
+function candidateExists(bin) {
+  // 裸命令名交给 PATH 解析；带路径的文件需实际存在
+  if (!bin.includes(path.sep) && !bin.includes('/')) {
+    return true;
+  }
+  try {
+    return fs.existsSync(bin);
+  } catch {
+    return false;
+  }
+}
+
 function findOpenCodeBin() {
-  return OPENCODE_CANDIDATES[0]; // 先试 npm 全局 .cmd，失败会在 runCommand 里 fallback
+  for (const bin of OPENCODE_CANDIDATES) {
+    if (candidateExists(bin)) {
+      return bin;
+    }
+  }
+  // 都找不到就返回第一个，由 spawn 失败后报错
+  return OPENCODE_CANDIDATES[0];
 }
 
 const useShell = process.platform === 'win32';

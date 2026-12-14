@@ -5,7 +5,9 @@
   "name": "OpenCode Harness",
   "description": "把 OpenCode 作为 Cindy 的任务执行引擎（ACP harness）驱动，可使用 OpenCode 免费每日模型、OpenCode Go 付费模型、OpenRouter 模型和本地 GGUF 模型。",
   "whenToUse": "需要把任务交给 OpenCode 执行时找我：Cindy 会把 OpenCode 作为任务执行引擎（ACP harness）驱动，可使用 OpenCode 免费每日模型、OpenCode Go 付费模型、OpenRouter 模型和本地 GGUF 模型。",
-  "version": "1.0.0",
+  "version": "1.0.1",
+  "releaseNotes": "修复 ACP 入口 OpenCode CLI 路径发现：不再硬编码作者用户的 npm 路径，改为按当前用户环境与 PATH 查找 opencode，确保在非作者机器上也能启动 ACP 执行引擎。",
+  "icon": "assets/icon.png",
   "command": "opencode",
   "entry": "main.js",
   "tools": [

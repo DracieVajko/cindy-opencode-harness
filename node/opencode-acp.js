@@ -11,15 +11,32 @@ const path = require('node:path');
 const os = require('node:os');
 const fs = require('node:fs');
 
+// 候选按优先级排序：先用 PATH 里的，再用用户 npm 全局目录，最后退回到裸命令名。
+// 不要硬coding 某个用户的具体路径，确保在非作者机器上也能启动 ACP。
 const OPENCODE_CANDIDATES = [
-  'C:/Users/Randall/AppData/Roaming/npm/opencode.cmd',
-  path.join(process.env.APPDATA || '', 'npm', 'opencode.cmd'),
-  path.join(process.env.LOCALAPPDATA || '', 'Programs', 'npm', 'opencode.cmd'),
   'opencode.cmd',
   'opencode',
+  path.join(process.env.APPDATA || '', 'npm', 'opencode.cmd'),
+  path.join(process.env.LOCALAPPDATA || '', 'Programs', 'npm', 'opencode.cmd'),
 ];
 
+function candidateExists(bin) {
+  if (!bin.includes(path.sep) && !bin.includes('/')) {
+    return true;
+  }
+  try {
+    return fs.existsSync(bin);
+  } catch {
+    return false;
+  }
+}
+
 function findOpenCodeBin() {
+  for (const bin of OPENCODE_CANDIDATES) {
+    if (candidateExists(bin)) {
+      return bin;
+    }
+  }
   return OPENCODE_CANDIDATES[0];
 }
 
