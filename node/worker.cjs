@@ -1,0 +1,161 @@
+const { spawn } = require('node:child_process');
+const readline = require('node:readline');
+const path = require('node:path');
+
+function reply(message) {
+  process.stdout.write(JSON.stringify(message) + '\n');
+}
+
+// Windows 上 opencode 是 POSIX shell 脚本，Node.spawn 需要 .cmd 批处理或 .exe。
+const OPENCODE_CANDIDATES = [
+  'C:/Users/Randall/AppData/Roaming/npm/opencode.cmd',
+  path.join(process.env.APPDATA || '', 'npm', 'opencode.cmd'),
+  path.join(process.env.LOCALAPPDATA || '', 'Programs', 'npm', 'opencode.cmd'),
+  'opencode.cmd',
+  'opencode',
+];
+
+function findOpenCodeBin() {
+  return OPENCODE_CANDIDATES[0]; // 先试 npm 全局 .cmd，失败会在 runCommand 里 fallback
+}
+
+const useShell = process.platform === 'win32';
+
+function runCommand(cmd, args, timeoutMs = 30000, candidateIdx = 0) {
+  return new Promise((resolve, reject) => {
+    const binary = candidateIdx < OPENCODE_CANDIDATES.length
+      ? OPENCODE_CANDIDATES[candidateIdx]
+      : cmd;
+    let stdout = '';
+    let stderr = '';
+    let child;
+    try {
+      child = spawn(binary, args, {
+        stdio: ['pipe', 'pipe', 'pipe'],
+        shell: useShell,
+      });
+    } catch (err) {
+      // 尝试下一个候选
+      if (candidateIdx + 1 < OPENCODE_CANDIDATES.length) {
+        resolve(runCommand(cmd, args, timeoutMs, candidateIdx + 1));
+        return;
+      }
+      reject(err);
+      return;
+    }
+    let timedOut = false;
+    const timer = setTimeout(() => {
+      timedOut = true;
+      try { child.kill('SIGTERM'); } catch {}
+      reject(new Error(`command timed out after ${timeoutMs}ms`));
+    }, timeoutMs);
+
+    child.stdout.on('data', (d) => { stdout += d.toString(); });
+    child.stderr.on('data', (d) => { stderr += d.toString(); });
+    child.on('error', (err) => {
+      clearTimeout(timer);
+      if (err.code === 'ENOENT' && candidateIdx + 1 < OPENCODE_CANDIDATES.length) {
+        resolve(runCommand(cmd, args, timeoutMs, candidateIdx + 1));
+        return;
+      }
+      reject(err);
+    });
+    child.on('close', (code) => {
+      clearTimeout(timer);
+      if (timedOut) return;
+      resolve({ code, stdout: stdout.trim(), stderr: stderr.trim() });
+    });
+  });
+}
+
+readline.createInterface({ input: process.stdin }).on('line', async function (line) {
+  let request;
+  try {
+    request = JSON.parse(line);
+  } catch {
+    reply({ jsonrpc: '2.0', id: null, error: { code: -32700, message: 'Parse error' } });
+    return;
+  }
+
+  const { method, params, id } = request;
+
+  try {
+    if (method === 'echo') {
+      reply({ jsonrpc: '2.0', id, result: { text: String(params?.text || '') } });
+      return;
+    }
+
+    if (method === 'opencode/check') {
+      let installed = false;
+      let version = null;
+      let reason = 'not-installed';
+      let message = 'OpenCode CLI 未安装。请先运行：npm install -g @opencode/cli';
+      let modelCount = 0;
+
+      try {
+        const v = await runCommand('opencode', ['--version'], 15000);
+        if (v.code === 0) {
+          installed = true;
+          version = v.stdout.replace(/^opencode\s*/i, '').trim() || 'unknown';
+          reason = null;
+          message = null;
+        } else {
+          reason = 'not-installed';
+          message = 'OpenCode CLI 未找到或不可运行。';
+        }
+      } catch (err) {
+        reason = 'error';
+        message = err.message || String(err);
+      }
+
+      if (installed) {
+        try {
+          const m = await runCommand('opencode', ['models'], 60000);
+          if (m.code === 0 && m.stdout) {
+            const lines = m.stdout.split('\n').filter((l) => l.trim());
+            modelCount = lines.length;
+          }
+        } catch {
+          // 模型列表获取失败不影响可用性判断
+        }
+      }
+
+      reply({
+        jsonrpc: '2.0', id,
+        result: { installed, version, reason, message, modelCount },
+      });
+      return;
+    }
+
+    if (method === 'opencode/models') {
+      let models = [];
+      let error = null;
+
+      try {
+        const m = await runCommand('opencode', ['models'], 60000);
+        if (m.code === 0 && m.stdout) {
+          models = m.stdout.split('\n')
+            .map((l) => l.trim())
+            .filter((l) => l.length > 0);
+        } else {
+          error = m.stderr || `opencode models exited with code ${m.code}`;
+        }
+      } catch (err) {
+        error = err.message || String(err);
+      }
+
+      reply({
+        jsonrpc: '2.0', id,
+        ...(error ? { error: { code: -32603, message: error } } : { result: { models } }),
+      });
+      return;
+    }
+
+    reply({ jsonrpc: '2.0', id, error: { code: -32601, message: 'Method not found' } });
+  } catch (err) {
+    reply({
+      jsonrpc: '2.0', id,
+      error: { code: -32603, message: err.message || String(err) },
+    });
+  }
+});

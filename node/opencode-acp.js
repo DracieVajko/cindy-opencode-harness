@@ -1,0 +1,137 @@
+// OpenCode Harness plugin — node/opencode-acp.js
+//
+// Cindy 在任务里选了 OpenCode 引擎后，以「原样 stdio」模式启动此入口。
+// 入口 spawn `opencode acp`，把 Cindy 的 ACP JSON-RPC 原样转发给 OpenCode，
+// 把 OpenCode 的响应原样返回给 Cindy。
+//
+// 参见 Cindy 插件手册 §4.6.4「提供任务执行引擎(harnesses)」入口进程章节。
+
+const { spawn } = require('node:child_process');
+const path = require('node:path');
+const os = require('node:os');
+const fs = require('node:fs');
+
+const OPENCODE_CANDIDATES = [
+  'C:/Users/Randall/AppData/Roaming/npm/opencode.cmd',
+  path.join(process.env.APPDATA || '', 'npm', 'opencode.cmd'),
+  path.join(process.env.LOCALAPPDATA || '', 'Programs', 'npm', 'opencode.cmd'),
+  'opencode.cmd',
+  'opencode',
+];
+
+function findOpenCodeBin() {
+  return OPENCODE_CANDIDATES[0];
+}
+
+const OPENCODE_BIN = findOpenCodeBin();
+const useShell = process.platform === 'win32';
+
+// ---- 解析 Cindy 注入的启动参数 ----
+const argv = process.argv.slice(2);
+const isRemoteWorkspace = argv.includes('--cindy-remote-workspace');
+
+const accountDirIdx = argv.indexOf('--cindy-account-dir');
+let accountDir = null;
+if (accountDirIdx !== -1 && accountDirIdx + 1 < argv.length) {
+  accountDir = argv[accountDirIdx + 1];
+}
+
+// ---- 环境变量 ----
+const env = { ...process.env };
+
+// OpenCode 账号/会话隔离目录（类似 CLAUDE_CONFIG_DIR / CODEX_HOME）。
+// Cindy 通过 --cydia-account-dir 注入，Worker 只对这一次启动生效，不改写用户全局配置。
+if (accountDir) {
+  env.OPENCODE_HOME = accountDir;
+  env.OPENCODE_CONFIG_DIR = accountDir;
+}
+
+// ---- 工作目录（远程工作区时用空目录，避免碰到用户主目录/项目目录）----
+let tempDir = null;
+let cwd = undefined;
+if (isRemoteWorkspace) {
+  tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'opencode-cindy-'));
+  cwd = tempDir;
+}
+
+let stdoutEnded = false;
+let processExited = false;
+
+function maybeExit() {
+  if (processExited || !stdoutEnded) return;
+  processExited = true;
+  if (tempDir) {
+    try { fs.rmSync(tempDir, { recursive: true, force: true }); } catch {}
+  }
+  process.exit(0);
+}
+
+// ---- 启动 opencode acp ----
+let agent;
+try {
+  agent = spawn(OPENCODE_BIN, ['acp'], {
+    stdio: ['pipe', 'pipe', 'inherit'],
+    cwd,
+    env,
+    shell: useShell,
+  });
+} catch (err) {
+  console.error(`[opencode-acp] 无法启动 ${OPENCODE_BIN} acp: ${err.message}`);
+  if (tempDir) {
+    try { fs.rmSync(tempDir, { recursive: true, force: true }); } catch {}
+  }
+  process.exit(1);
+}
+
+// Cindy stdin -> OpenCode stdin (ACP JSON-RPC)
+process.stdin.pipe(agent.stdin);
+
+// OpenCode stdout -> Cindy stdout (ACP JSON-RPC)
+agent.stdout.pipe(process.stdout);
+agent.stdout.on('end', () => {
+  stdoutEnded = true;
+  maybeExit();
+});
+
+// 日志写 stderr（Cindy 会截断并写入插件日志）
+agent.stderr.on('data', (chunk) => {
+  process.stderr.write(chunk);
+});
+
+agent.on('error', (err) => {
+  console.error(`[opencode-acp] ${OPENCODE_BIN} acp 错误: ${err.message}`);
+  if (tempDir) {
+    try { fs.rmSync(tempDir, { recursive: true, force: true }); } catch {}
+  }
+  process.exit(1);
+});
+
+agent.on('exit', (code) => {
+  // 等 stdout 刷空后再退出，避免丢掉最后一条响应
+  if (stdoutEnded) {
+    processExited = true;
+    if (tempDir) {
+      try { fs.rmSync(tempDir, { recursive: true, force: true }); } catch {}
+    }
+    process.exit(code ?? 1);
+  } else {
+    processExited = true;
+    // stdout 尚未 end，等它 end 后由 maybeExit 处理
+  }
+});
+
+// 入口退出即 Agent 退出；外部 Agent 退出时入口也要退出
+process.on('SIGTERM', () => {
+  try { agent.kill('SIGTERM'); } catch {}
+  if (tempDir) {
+    try { fs.rmSync(tempDir, { recursive: true, force: true }); } catch {}
+  }
+  process.exit(1);
+});
+process.on('SIGINT', () => {
+  try { agent.kill('SIGINT'); } catch {}
+  if (tempDir) {
+    try { fs.rmSync(tempDir, { recursive: true, force: true }); } catch {}
+  }
+  process.exit(1);
+});
