@@ -16,16 +16,34 @@ const OPENCODE_CANDIDATES = [
   path.join(process.env.LOCALAPPDATA || '', 'Programs', 'npm', 'opencode.cmd'),
 ];
 
+// 带路径的文件需实际存在；裸命令名需在 PATH 中查找
 function candidateExists(bin) {
-  // 裸命令名交给 PATH 解析；带路径的文件需实际存在
-  if (!bin.includes(path.sep) && !bin.includes('/')) {
-    return true;
+  if (bin.includes(path.sep) || bin.includes('/')) {
+    try {
+      return fs.existsSync(bin) && fs.statSync(bin).isFile();
+    } catch {
+      return false;
+    }
   }
-  try {
-    return fs.existsSync(bin);
-  } catch {
-    return false;
+  return whichInPath(bin);
+}
+
+function whichInPath(cmd) {
+  const pathEnv = process.env.PATH || '';
+  const dirs = pathEnv.split(path.delimiter);
+  const exts = process.platform === 'win32' ? ['', '.cmd', '.exe'] : [''];
+  for (const dir of dirs) {
+    if (!dir) continue;
+    for (const ext of exts) {
+      const full = path.join(dir, cmd + ext);
+      try {
+        if (fs.existsSync(full) && fs.statSync(full).isFile()) {
+          return true;
+        }
+      } catch {}
+    }
   }
+  return false;
 }
 
 function findOpenCodeBin() {
@@ -34,7 +52,7 @@ function findOpenCodeBin() {
       return bin;
     }
   }
-  // 都找不到就返回第一个，由 spawn 失败后报错
+  // 都找不到就返回第一个，由 spawn 失败后报错或回退
   return OPENCODE_CANDIDATES[0];
 }
 
