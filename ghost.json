@@ -5,8 +5,9 @@
   "name": "OpenCode Harness",
   "description": "把 OpenCode 作为 Cindy 的任务执行引擎（ACP harness）驱动，可使用 OpenCode 免费每日模型、OpenCode Go 付费模型、OpenRouter 模型和本地 GGUF 模型。",
   "whenToUse": "需要把任务交给 OpenCode 执行时找我：Cindy 会把 OpenCode 作为任务执行引擎（ACP harness）驱动，可使用 OpenCode 免费每日模型、OpenCode Go 付费模型、OpenRouter 模型和本地 GGUF 模型。",
-  "version": "1.0.3",
-  "releaseNotes": "Removed generated icon and unset icon field; Cindy will show default symbol. Add the official OpenCode icon as assets/icon.png and declare it in ghost.json. Code unchanged.",
+  "version": "1.0.4",
+  "releaseNotes": "Added official OpenCode icon (downloaded from anomalyco/opencode .github/assets/logo-ornate-dark.svg, converted to 256x256 PNG, 1607 bytes). Declared icon in ghost.json. Bumped version after market rejection for missing icon.",
+  "icon": "assets/icon.png",
   "command": "opencode",
   "entry": "main.js",
   "tools": [
