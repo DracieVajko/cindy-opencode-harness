@@ -3,17 +3,17 @@
   "minCindyVersion": "1.9.0",
   "id": "opencode-harness",
   "name": "OpenCode Harness",
-  "description": "把 OpenCode 作為 Cindy 的任務執行引擎（ACP harness）驅動，僅使用 OpenCode 原生供應商模型：opencode/* 免費每日模型、opencode-go/* 付費模型。不包含 omniroute/*、openrouter/*、unsloth/* 等一切第三方供應商。",
-  "whenToUse": "需要把任務交給 OpenCode 執行時找我：Cindy 會把 OpenCode 作為任務執行引擎（ACP harness）驅動，僅使用 OpenCode 原生供應商模型（opencode/*、opencode-go/*），不包含 omniroute/* 及第三方供應商。",
-  "version": "1.0.6",
-  "releaseNotes": "嚴格限制僅 opencode/* 與 opencode-go/* 兩個原生供應商，移除 omniroute/*、openrouter/*、unsloth/* 等一切非 OpenCode 原生模型。模型列表從 `opencode models` 動態獲取，不硬編碼具體模型名單。單一 GitHub 倉庫：cindy/ 存放 Cindy 插件，mcp/ 存放 CLI 適配器。",
+  "description": "Run OpenCode as Cindy task execution engine (ACP harness). Only OpenCode native provider models: opencode/* free daily models, opencode-go/* paid models. Does not include omniroute/*, openrouter/*, unsloth/* or any third-party providers.",
+  "whenToUse": "Use when you want to run tasks through OpenCode: Cindy drives OpenCode as a task execution engine (ACP harness), using only OpenCode native provider models (opencode/*, opencode-go/*), excluding omniroute/* and third-party providers.",
+  "version": "1.0.7",
+  "releaseNotes": "Strictly limited to opencode/* and opencode-go/* native providers only. Removed omniroute/*, openrouter/*, unsloth/* and all non-OpenCode native models. Model list fetched dynamically from `opencode models`, no hardcoded model names. Single GitHub repo: cindy/ for Cindy plugin, mcp/ for CLI adapter.",
   "icon": "assets/icon.png",
   "command": "opencode",
   "entry": "main.js",
   "tools": [
     {
       "name": "opencode_check",
-      "description": "檢查本機是否已安裝 OpenCode CLI，返回版本和 OpenCode 原生模型數量（僅 opencode/* 與 opencode-go/*）。",
+      "description": "Check if OpenCode CLI is installed locally, returns version and OpenCode native model count (only opencode/* and opencode-go/*).",
       "parameters": {
         "type": "object",
         "properties": {},
@@ -22,7 +22,7 @@
     },
     {
       "name": "opencode_list_models",
-      "description": "列出 OpenCode 原生可用的全部模型（僅 opencode/* 免費每日與 opencode-go/* 付費），動態從 `opencode models` 獲取。",
+      "description": "List all available OpenCode native models (only opencode/* free daily and opencode-go/* paid), dynamically fetched from `opencode models`.",
       "parameters": {
         "type": "object",
         "properties": {},
@@ -42,13 +42,13 @@
     {
       "id": "opencode",
       "name": "OpenCode",
-      "description": "通過本機 OpenCode CLI 運行任務（ACP）。僅 OpenCode 原生供應商。",
+      "description": "Run tasks via local OpenCode CLI (ACP). Only OpenCode native providers.",
       "protocol": "acp",
       "entry": "node/opencode-acp.js",
       "locales": {
-        "zh-CN": {
+        "en": {
           "name": "OpenCode",
-          "description": "通過本機 OpenCode CLI 運行任務（ACP）。僅 OpenCode 原生供應商。"
+          "description": "Run tasks via local OpenCode CLI (ACP). Only OpenCode native providers."
         }
       }
     }

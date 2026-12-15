@@ -18,7 +18,7 @@ async function askWorker(method, params = {}) {
 async function publishHarnessStatus() {
   let available = false;
   let reason = 'not-installed';
-  let message = 'OpenCode CLI 未安裝。請先運行：npm install -g @opencode/cli';
+  let message = 'OpenCode CLI not installed. Please run: npm install -g @opencode/cli';
   let version = null;
   let modelCount = 0;
   let tiers = { opencode: [], opencode_go: [] };
@@ -40,7 +40,7 @@ async function publishHarnessStatus() {
     message = err.message || String(err);
   }
 
-  // 獲取動態分級模型列表（僅 OpenCode 原生供應商）
+  // Fetch dynamic tiered model list (only OpenCode native providers)
   if (available) {
     try {
       const tiersResp = await askWorker('opencode/tiers');
@@ -84,11 +84,11 @@ async function publishHarnessStatus() {
       body: JSON.stringify(payload),
     });
     if (!res.ok) {
-      // 舊版 Cindy 不支持此端點（404），按「不支持」處理，不阻塞
+      // Old Cindy does not support this endpoint (404), treat as unsupported, do not block
       console.warn('[opencode-harness] PUT /harnesses returned', res.status);
     }
   } catch (err) {
-    // 端點不可用時靜默忽略，插件仍可按需啟動
+    // Silently ignore when endpoint unavailable, plugin can still start on demand
     console.warn('[opencode-harness] PUT /harnesses failed:', err.message);
   }
 }
@@ -102,15 +102,15 @@ function tierOf(modelId) {
 function tierLabel(modelId) {
   const t = tierOf(modelId);
   const labels = {
-    opencode: 'OpenCode 免費每日模型',
-    opencode_go: 'OpenCode Go 付費模型',
-    unknown: '未知',
+    opencode: 'OpenCode free daily model',
+    opencode_go: 'OpenCode Go paid model',
+    unknown: 'unknown',
   };
   return labels[t] || labels.unknown;
 }
 
 function tierEfforts(modelId) {
-  // 只有付費模型和某些免費模型支持思考深度，這裡返回常見檔位
+  // Only paid models and some free models support thinking depth, return common tiers here
   if (modelId.startsWith('opencode-go/')) {
     return ['minimal', 'low', 'medium', 'high'];
   }
@@ -120,10 +120,10 @@ function tierEfforts(modelId) {
   return [];
 }
 
-// 插件首次加載時檢測並發布引擎狀態
+// Detect and publish engine status on plugin first load
 publishHarnessStatus().catch(() => {});
 
-// 處理來自 Cindy 的工具調用
+// Handle tool calls from Cindy
 cindy.onHostMessage(async function (msg) {
   if (msg.type !== 'tool-call') return;
 
@@ -164,7 +164,7 @@ cindy.onHostMessage(async function (msg) {
       return;
     }
 
-    // 未聲明的工具
+    // Undeclared tool
     await cindy.send({
       type: 'tool-result', callId, ok: false,
       errorCode: 'UNKNOWN_TOOL', message: `未知工具: ${tool}`,
