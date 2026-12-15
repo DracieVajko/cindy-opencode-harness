@@ -3,7 +3,7 @@
 // Handles plugin tool calls (opencode_check / opencode_list_models), and on
 // startup detects OpenCode CLI availability and publishes the execution engine
 // status to Cindy via PUT /harnesses. Only OpenCode native providers are
-// exposed (opencode/*, opencode-go/*, omniroute/*).
+// exposed (opencode/* free daily, opencode-go/* paid).
 
 async function askWorker(method, params = {}) {
   const response = await cindy.node.request({
@@ -21,7 +21,7 @@ async function publishHarnessStatus() {
   let message = 'OpenCode CLI 未安裝。請先運行：npm install -g @opencode/cli';
   let version = null;
   let modelCount = 0;
-  let tiers = { opencode: [], opencode_go: [], omniroute: [] };
+  let tiers = { opencode: [], opencode_go: [] };
 
   try {
     const check = await askWorker('opencode/check');
@@ -56,7 +56,6 @@ async function publishHarnessStatus() {
   const allModels = [
     ...tiers.opencode,
     ...tiers.opencode_go,
-    ...tiers.omniroute,
   ];
 
   const payload = {
@@ -96,7 +95,6 @@ async function publishHarnessStatus() {
 
 function tierOf(modelId) {
   if (modelId.startsWith('opencode-go/')) return 'opencode_go';
-  if (modelId.startsWith('omniroute/')) return 'omniroute';
   if (modelId.startsWith('opencode/')) return 'opencode';
   return 'unknown';
 }
@@ -106,7 +104,6 @@ function tierLabel(modelId) {
   const labels = {
     opencode: 'OpenCode 免費每日模型',
     opencode_go: 'OpenCode Go 付費模型',
-    omniroute: 'OmniRoute 自動路由',
     unknown: '未知',
   };
   return labels[t] || labels.unknown;

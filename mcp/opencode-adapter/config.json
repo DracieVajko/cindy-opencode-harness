@@ -1,35 +1,6 @@
 {
   "defaultModel": "opencode/nemotron-3.5-lightning-free",
-  "defaultTier": "free_daily",
-  "tiers": {
-    "free_daily": [
-      "opencode/nemotron-3.5-lightning-free",
-      "opencode/muse-ember-1.1-free",
-      "opencode/deepseek-v4.1-flash-free",
-      "opencode/hy4-flash-free",
-      "opencode/iceman-free",
-      "opencode/mimo-v2.6-flash-free",
-      "opencode/subq-savant-1.4-free",
-      "opencode/tidepool-alpha-free",
-      "opencode/flint-v1.1-free",
-      "omniroute/nemotron-3.5-lightning-free"
-    ],
-    "opencode_go": [
-      "opencode-go/deepseek-v4.1-flash",
-      "opencode-go/glm-5.4",
-      "opencode-go/qwen4-max",
-      "opencode-go/minimax-m4",
-      "opencode-go/gpt-6-luna",
-      "opencode-go/longcat-2.5",
-      "opencode-go/mimo-v2.6-pro",
-      "opencode-go/muse-spark-1.3-contributor"
-    ],
-    "unlimited_free_local": [
-      "unsloth/HauhauCS/Gemma4-12B-QAT-Uncensored-HauhauCS-Balanced",
-      "unsloth/huihui-ai/Huihui-Qwythos-9B-Claude-Mythos-5-1M-abliterated-GGUF",
-      "unsloth/jegreene/Swift-1.5-Qwen3.8-27B-heretic-GSQ-RCO-GGUF"
-    ]
-  },
+  "defaultTier": "opencode",
   "aliases": {
     "fd": "opencode/nemotron-3.5-lightning-free",
     "free": "opencode/nemotron-3.5-lightning-free",

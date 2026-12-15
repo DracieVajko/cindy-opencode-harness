@@ -49,8 +49,8 @@ DEFAULT_CONFIG = {
 }
 
 # OpenCode native provider prefixes — only these are exposed.
-# Third-party providers (openrouter/*, unsloth/*, etc.) are excluded.
-OPENCODE_PREFIXES = ("opencode/", "opencode-go/", "omniroute/")
+# Third-party providers (omniroute/*, openrouter/*, unsloth/*, etc.) are excluded.
+OPENCODE_PREFIXES = ("opencode/", "opencode-go/")
 
 
 def is_opencode_model(model_id):
@@ -62,8 +62,6 @@ def tier_of_model(model_id):
     """Dynamic tier classification by model prefix — no hardcoded model lists."""
     if model_id.startswith("opencode-go/"):
         return "opencode_go"
-    if model_id.startswith("omniroute/"):
-        return "omniroute"
     if model_id.startswith("opencode/"):
         return "opencode"
     return "unknown"
@@ -418,7 +416,7 @@ def cmd_rpc(args, config):
                       "default": config["defaultModel"]})
         elif ctype == "tiers":
             # Dynamic tiers — always reflect current OpenCode catalog
-            tiers = {"opencode": [], "opencode_go": [], "omniroute": []}
+            tiers = {"opencode": [], "opencode_go": []}
             for m in catalog:
                 t = tier_of_model(m)
                 if t in tiers:
@@ -444,8 +442,8 @@ def cmd_interactive(config):
     auto_approve = False
     print(f"cindy-opencode-adapter {ADAPTER_VERSION} (OpenCode CLI: {OPENCODE_BIN})")
     print(f"Default model: {model}  ({tier_of_model(model)})")
-    print("Only OpenCode native providers are exposed (opencode/*, opencode-go/*, omniroute/*).")
-    print("Third-party providers (openrouter/*, unsloth/*, etc.) are excluded.\n")
+    print("Only OpenCode native providers are exposed (opencode/* free daily, opencode-go/* paid).")
+    print("All other providers (omniroute/*, openrouter/*, unsloth/*, etc.) are excluded.\n")
     print("Type a prompt and press Enter. Commands:")
     print("  /model <id>    - switch model (aliases: fd=free daily, go=OpenCode Go)")
     print("  /list [search] - list OpenCode models")
@@ -494,12 +492,12 @@ def cmd_interactive(config):
                     print(f"  ... ({len(models)} total)")
                 continue
             elif c == "/tiers":
-                tiers = {"opencode": [], "opencode_go": [], "omniroute": []}
+                tiers = {"opencode": [], "opencode_go": []}
                 for m in catalog_models():
                     t = tier_of_model(m)
                     if t in tiers:
                         tiers[t].append(m)
-                for tier_name in ("opencode", "opencode_go", "omniroute"):
+                for tier_name in ("opencode", "opencode_go"):
                     members = tiers[tier_name]
                     if members:
                         print(f"## {tier_name} ({len(members)})")
@@ -583,7 +581,7 @@ def main(argv=None):
         print(f"# default: {config['defaultModel']}  ({tier_of_model(config['defaultModel'])})")
         print("# Only OpenCode native providers (opencode/*, opencode-go/*, omniroute/*).")
         print("# Third-party providers (openrouter/*, unsloth/*, etc.) are excluded.\n")
-        for tier_name in ("opencode", "opencode_go", "omniroute"):
+        for tier_name in ("opencode", "opencode_go"):
             members = [m for m in models if tier_of_model(m) == tier_name]
             if not members:
                 continue

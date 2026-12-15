@@ -3,12 +3,15 @@
 An adapter that lets **Cindy** use the **OpenCode harness** (`opencode` CLI)
 the same way Cindy uses the **Pi harness**: one-shot `print` mode, `json`
 event-stream mode, and long-lived `rpc` mode over stdio. All model traffic
-goes through OpenCode, so Cindy can call OpenCode's **free daily models**,
-**OpenCode Go paid models**, OpenRouter models, and local GGUF models.
+goes through **OpenCode native providers only**: free daily models
+(`opencode/*`) and OpenCode Go paid models (`opencode-go/*`).
+
+All other providers (`omniroute/*`, `openrouter/*`, `unsloth/*`, etc.) are
+intentionally excluded.
 
 ## Working project
 
-`C:\Users\Randall\Downloads\PC_Commands\ai\cindy-opencode-adapter`
+`C:\Users\Randall\Downloads\PC_Commands\AI\plugins\cindy-opencode-harness\mcp\opencode-adapter`
 
 ## Prerequisites
 
@@ -20,22 +23,22 @@ npm install -g @opencode/cli
 opencode --version   # v2.5.1
 ```
 
-Free daily models (`opencode/*-free`) work with no login. Paid OpenCode Go /
-OpenRouter models need credentials: `opencode auth login <provider>`.
+Free daily models (`opencode/*-free`) work with no login. Paid OpenCode Go
+models (`opencode-go/*`) need credentials: `opencode auth login <provider>`.
 
 ## Files
 
 | File | Purpose |
 |------|---------|
 | `adapter.py` | The adapter CLI (Python 3) |
-| `config.json` | Default model tiers + aliases (free daily / opencode-go / local) |
+| `config.json` | Default model + aliases (free daily / opencode-go) |
 | `config.example.json` | Same, documented as an example |
-| `install.ps1` | PowerShell setup: puts `opencode-cindy` on PATH via `C:\Users\Randall\bin` |
+| `install.ps1` | PowerShell setup: puts `opencode-cindy` on PATH |
 
 ## Quick test
 
 ```powershell
-cd C:\Users\Randall\Downloads\PC_Commands\ai\cindy-opencode-adapter
+cd C:\Users\Randall\Downloads\PC_Commands\AI\plugins\cindy-opencode-harness\mcp\opencode-adapter
 python adapter.py --list-models
 python adapter.py --print "Say PING_OK"
 python adapter.py --model opencode-go/qwen4-max --print "Say PONG"
@@ -44,6 +47,17 @@ python adapter.py --model opencode-go/qwen4-max --print "Say PONG"
 Expected: the answer text on stdout, diagnostics (model, cost, tokens) on
 stderr with `-v`. Free models show `cost=0`.
 
+## Models — dynamic, always current
+
+Model lists are fetched live from `opencode models` at runtime. Only models
+matching `opencode/*` or `opencode-go/*` prefixes are shown — no third-party
+providers.
+
+| Tier | Prefix | Description |
+|------|--------|-------------|
+| `opencode` | `opencode/*` | Free daily models — cost $0, no login |
+| `opencode_go` | `opencode-go/*` | Paid OpenCode Go models — `opencode auth login` required |
+
 ## Modes (Pi-harness-compatible)
 
 | Flag | Behavior |
@@ -51,7 +65,7 @@ stderr with `-v`. Free models show `cost=0`.
 | `--print "..."` (or plain piped run) | One prompt, final answer on stdout, then exit (like `pi --print`) |
 | `--mode json "..."` | JSONL events on stdout (`session_header`, `text`, `agent_end`), then exit (like `pi --mode json`) |
 | `--mode rpc` | Long-lived JSONL request/response on stdio (like `pi --mode rpc`) |
-| No flags on a TTY | Interactive chat REPL (`/model`, `/list`, `/session`, `/quit`...) |
+| No flags on a TTY | Interactive chat REPL (`/model`, `/list`, `/tiers`, `/session`, `/quit`...) |
 
 ### Examples
 
@@ -88,6 +102,7 @@ Client → stdin (one JSON object per line):
 ```json
 {"id":1,"type":"prompt","prompt":"Say hello","model":"opencode-go/qwen4-max"}
 {"id":2,"type":"models","search":"qwen"}
+{"id":3,"type":"tiers"}
 {"type":"shutdown"}
 ```
 
@@ -109,13 +124,6 @@ opencode-cindy --print "Hello from Cindy via OpenCode"
 
 Cindy can then invoke it through its normal command/tools flow exactly like
 it invokes Pi (`pi --print ...`, `pi --mode json ...`, `pi --mode rpc`).
-
-## Model tiers in config.json
-
-* `free_daily` — OpenCode free daily models (`opencode/*-free`, `omniroute/*-free`). No key, $0 cost, daily limits apply.
-* `opencode_go` — OpenCode Go paid models (`opencode-go/*`). Needs `opencode auth login`.
-* `unlimited_free_local` — local GGUF models via `unsloth/*` (runs locally, unlimited).
-* `openrouter` / `omniroute` — OpenRouter and auto-routing models.
 
 ## Notes
 

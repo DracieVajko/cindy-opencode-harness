@@ -105,22 +105,15 @@ function runCommand(cmd, args, timeoutMs = 30000, candidateIdx = 0) {
   });
 }
 
-// 只保留 OpenCode 官方供應商的模型，排除第三方（openrouter/*, unsloth/* 等）
+// 僅保留 OpenCode 原生供應商模型（opencode/* 免費每日、opencode-go/* 付費），排除 omniroute/*、openrouter/*, unsloth/* 等一切第三方
 function isOpenCodeModel(modelId) {
-  return (
-    modelId.startsWith('opencode/') ||
-    modelId.startsWith('opencode-go/') ||
-    modelId.startsWith('omniroute/')
-  );
+  return modelId.startsWith('opencode/') || modelId.startsWith('opencode-go/');
 }
 
 // 動態分級：根據模型前綴分類，不硬編碼具體模型名單
 function tierOfModel(modelId) {
   if (modelId.startsWith('opencode-go/')) {
     return 'opencode_go'; // 付費 OpenCode Go 模型
-  }
-  if (modelId.startsWith('omniroute/')) {
-    return 'omniroute'; // OpenCode 自動路由
   }
   if (modelId.startsWith('opencode/')) {
     return 'opencode'; // OpenCode 免費每日模型
@@ -219,7 +212,7 @@ readline.createInterface({ input: process.stdin }).on('line', async function (li
       // 動態返回各分級的模型列表（每次重新從 opencode 獲取最新模型）
       try {
         const m = await runCommand('opencode', ['models'], 60000);
-        const tiers = { opencode: [], opencode_go: [], omniroute: [] };
+        const tiers = { opencode: [], opencode_go: [] };
         if (m.code === 0 && m.stdout) {
           const allLines = m.stdout.split('\n')
             .map((l) => l.trim())
