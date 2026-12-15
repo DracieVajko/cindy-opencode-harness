@@ -1,0 +1,18 @@
+# Build artifacts
+*.cindy
+
+# Dependency directories
+node_modules/
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Python
+__pycache__/
+*.pyc
+.env
+
+# Editor
+.vscode/
+.idea/

@@ -8,7 +8,7 @@ function reply(message) {
 }
 
 // Windows 上 opencode 是 POSIX shell 脚本，Node.spawn 需要 .cmd 批处理或 .exe。
-// 候选按优先级排序：先用 PATH 里的，再用用户 npm 全局目录，最后退回到裸命令名。
+// 候选按优先级排序：先用 PATH 里的，再用用户 npm 全局目录，最後退回到裸命令名。
 const OPENCODE_CANDIDATES = [
   'opencode.cmd',
   'opencode',
@@ -16,7 +16,7 @@ const OPENCODE_CANDIDATES = [
   path.join(process.env.LOCALAPPDATA || '', 'Programs', 'npm', 'opencode.cmd'),
 ];
 
-// 带路径的文件需实际存在；裸命令名需在 PATH 中查找
+// 帶路徑的文件需實際存在；裸命令名需在 PATH 中查找
 function candidateExists(bin) {
   if (bin.includes(path.sep) || bin.includes('/')) {
     try {
@@ -52,7 +52,7 @@ function findOpenCodeBin() {
       return bin;
     }
   }
-  // 都找不到就返回第一个，由 spawn 失败后报错或回退
+  // 都找不到就返回第一個，由 spawn 失敗後報錯或回退
   return OPENCODE_CANDIDATES[0];
 }
 
@@ -72,7 +72,7 @@ function runCommand(cmd, args, timeoutMs = 30000, candidateIdx = 0) {
         shell: useShell,
       });
     } catch (err) {
-      // 尝试下一个候选
+      // 嘗試下一個候選
       if (candidateIdx + 1 < OPENCODE_CANDIDATES.length) {
         resolve(runCommand(cmd, args, timeoutMs, candidateIdx + 1));
         return;
@@ -105,6 +105,29 @@ function runCommand(cmd, args, timeoutMs = 30000, candidateIdx = 0) {
   });
 }
 
+// 只保留 OpenCode 官方供應商的模型，排除第三方（openrouter/*, unsloth/* 等）
+function isOpenCodeModel(modelId) {
+  return (
+    modelId.startsWith('opencode/') ||
+    modelId.startsWith('opencode-go/') ||
+    modelId.startsWith('omniroute/')
+  );
+}
+
+// 動態分級：根據模型前綴分類，不硬編碼具體模型名單
+function tierOfModel(modelId) {
+  if (modelId.startsWith('opencode-go/')) {
+    return 'opencode_go'; // 付費 OpenCode Go 模型
+  }
+  if (modelId.startsWith('omniroute/')) {
+    return 'omniroute'; // OpenCode 自動路由
+  }
+  if (modelId.startsWith('opencode/')) {
+    return 'opencode'; // OpenCode 免費每日模型
+  }
+  return 'unknown';
+}
+
 readline.createInterface({ input: process.stdin }).on('line', async function (line) {
   let request;
   try {
@@ -126,7 +149,7 @@ readline.createInterface({ input: process.stdin }).on('line', async function (li
       let installed = false;
       let version = null;
       let reason = 'not-installed';
-      let message = 'OpenCode CLI 未安装。请先运行：npm install -g @opencode/cli';
+      let message = 'OpenCode CLI 未安裝。請先運行：npm install -g @opencode/cli';
       let modelCount = 0;
 
       try {
@@ -138,7 +161,7 @@ readline.createInterface({ input: process.stdin }).on('line', async function (li
           message = null;
         } else {
           reason = 'not-installed';
-          message = 'OpenCode CLI 未找到或不可运行。';
+          message = 'OpenCode CLI 未找到或不可運行。';
         }
       } catch (err) {
         reason = 'error';
@@ -149,11 +172,13 @@ readline.createInterface({ input: process.stdin }).on('line', async function (li
         try {
           const m = await runCommand('opencode', ['models'], 60000);
           if (m.code === 0 && m.stdout) {
-            const lines = m.stdout.split('\n').filter((l) => l.trim());
-            modelCount = lines.length;
+            const allLines = m.stdout.split('\n').map((l) => l.trim()).filter((l) => l.length > 0);
+            // 只計算 OpenCode 官方供應商的模型
+            const ocModels = allLines.filter(isOpenCodeModel);
+            modelCount = ocModels.length;
           }
         } catch {
-          // 模型列表获取失败不影响可用性判断
+          // 模型列表獲取失敗不影響可用性判斷
         }
       }
 
@@ -171,9 +196,11 @@ readline.createInterface({ input: process.stdin }).on('line', async function (li
       try {
         const m = await runCommand('opencode', ['models'], 60000);
         if (m.code === 0 && m.stdout) {
-          models = m.stdout.split('\n')
+          const allLines = m.stdout.split('\n')
             .map((l) => l.trim())
             .filter((l) => l.length > 0);
+          // 僅返回 OpenCode 官方供應商的模型，排除 openrouter/*, unsloth/* 等第三方
+          models = allLines.filter(isOpenCodeModel);
         } else {
           error = m.stderr || `opencode models exited with code ${m.code}`;
         }
@@ -185,6 +212,33 @@ readline.createInterface({ input: process.stdin }).on('line', async function (li
         jsonrpc: '2.0', id,
         ...(error ? { error: { code: -32603, message: error } } : { result: { models } }),
       });
+      return;
+    }
+
+    if (method === 'opencode/tiers') {
+      // 動態返回各分級的模型列表（每次重新從 opencode 獲取最新模型）
+      try {
+        const m = await runCommand('opencode', ['models'], 60000);
+        const tiers = { opencode: [], opencode_go: [], omniroute: [] };
+        if (m.code === 0 && m.stdout) {
+          const allLines = m.stdout.split('\n')
+            .map((l) => l.trim())
+            .filter((l) => l.length > 0)
+            .filter(isOpenCodeModel);
+          for (const modelId of allLines) {
+            const t = tierOfModel(modelId);
+            if (tiers[t]) {
+              tiers[t].push(modelId);
+            }
+          }
+        }
+        reply({ jsonrpc: '2.0', id, result: { tiers } });
+      } catch (err) {
+        reply({
+          jsonrpc: '2.0', id,
+          error: { code: -32603, message: err.message || String(err) },
+        });
+      }
       return;
     }
 

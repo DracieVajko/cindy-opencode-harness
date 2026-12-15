@@ -1,0 +1,56 @@
+{
+  "schemaVersion": 3,
+  "minCindyVersion": "1.9.0",
+  "id": "opencode-harness",
+  "name": "OpenCode Harness",
+  "description": "把 OpenCode 作為 Cindy 的任務執行引擎（ACP harness）驅動，僅使用 OpenCode 原生供應商模型：opencode/* 免費每日模型、opencode-go/* 付費模型、omniroute/* 自動路由。不包含 openrouter/*、unsloth/* 等第三方供應商。",
+  "whenToUse": "需要把任務交給 OpenCode 執行時找我：Cindy 會把 OpenCode 作為任務執行引擎（ACP harness）驅動，僅使用 OpenCode 原生供應商模型（opencode/*、opencode-go/*、omniroute/*），不包含第三方供應商。",
+  "version": "1.0.5",
+  "releaseNotes": "重構為單一 GitHub 倉庫結構：cindy/ 存放 Cindy 插件，mcp/ 存放 CLI 適配器。模型列表從 `opencode models` 動態獲取，僅過濾 OpenCode 原生供應商（opencode/*, opencode-go/*, omniroute/*），排除 openrouter/*, unsloth/* 等第三方。補回官方 OpenCode 圖標。",
+  "icon": "assets/icon.png",
+  "command": "opencode",
+  "entry": "main.js",
+  "tools": [
+    {
+      "name": "opencode_check",
+      "description": "檢查本機是否已安裝 OpenCode CLI，返回版本和 OpenCode 原生模型數量。",
+      "parameters": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "opencode_list_models",
+      "description": "列出 OpenCode 原生可用的全部模型（opencode/*、opencode-go/*, omniroute/*），動態從 `opencode models` 獲取。",
+      "parameters": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      }
+    }
+  ],
+  "node": {
+    "entry": "node/worker.cjs",
+    "protocol": "json-rpc-stdio",
+    "entries": ["node/opencode-acp.js"],
+    "lifecycle": "on-demand",
+    "idleTimeoutSeconds": 120,
+    "inheritEnv": true
+  },
+  "harnesses": [
+    {
+      "id": "opencode",
+      "name": "OpenCode",
+      "description": "通過本機 OpenCode CLI 運行任務（ACP）。僅 OpenCode 原生供應商。",
+      "protocol": "acp",
+      "entry": "node/opencode-acp.js",
+      "locales": {
+        "zh-CN": {
+          "name": "OpenCode",
+          "description": "通過本機 OpenCode CLI 運行任務（ACP）。僅 OpenCode 原生供應商。"
+        }
+      }
+    }
+  ]
+}
