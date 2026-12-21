@@ -7,7 +7,9 @@ the Pi harness: one-shot print mode, JSONL event mode, and a long-lived RPC
 mode over stdio. All model traffic goes through OpenCode, so Cindy can reach
 every provider configured in OpenCode: free daily models (`opencode/*`),
 subscription models (`opencode-go/*`), local models (`lmstudio/*`, `unsloth/*`)
-and any other provider (`openrouter/*`, `omniroute/*`, ...).
+and any other provider (`openrouter/*`, `omniroute/*`, ...). By default only
+the OpenCode-branded providers are listed; set OPENCODE_HARNESS_PROVIDERS to
+show others (or "all" for everything).
 
 Works like Pi:
 
@@ -53,14 +55,24 @@ def provider_of(model_id):
 
 
 def provider_filter():
-    raw = os.environ.get("OPENCODE_HARNESS_PROVIDERS", "")
-    names = [x.strip() for x in raw.split(",") if x.strip()]
-    return set(names) if names else None
+    """Default: OpenCode-branded providers only; the rest stay hidden.
+
+    OPENCODE_HARNESS_PROVIDERS="lmstudio,openrouter" shows those,
+    OPENCODE_HARNESS_PROVIDERS="all" shows every configured provider.
+    """
+    raw = os.environ.get("OPENCODE_HARNESS_PROVIDERS", "").strip()
+    if raw == "all":
+        return {"all": True}
+    names = [x.strip() for x in raw.split(",") if x.strip()] or ["opencode"]
+    return {"all": False, "names": names}
 
 
 def is_allowed_model(model_id):
     flt = provider_filter()
-    return flt is None or provider_of(model_id) in flt
+    if flt["all"]:
+        return True
+    provider = provider_of(model_id)
+    return any(provider == n or provider.startswith(n + "-") for n in flt["names"])
 
 
 def tier_of_model(model_id):
@@ -441,8 +453,8 @@ def cmd_interactive(config):
     auto_approve = False
     print(f"cindy-opencode-adapter {ADAPTER_VERSION} (OpenCode CLI: {OPENCODE_BIN})")
     print(f"Default model: {model}  ({tier_of_model(model)})")
-    print("All providers configured in OpenCode are available (free, subscription, local, third-party).")
-    print("Narrow with OPENCODE_HARNESS_PROVIDERS=\"opencode,opencode-go\" if you want.\n")
+    print("OpenCode-branded providers are listed by default; others are hidden.")
+    print("Set OPENCODE_HARNESS_PROVIDERS=\"lmstudio,openrouter\" (or \"all\") to show more.\n")
     print("Type a prompt and press Enter. Commands:")
     print("  /model <id>    - switch model (aliases: fd=free daily, go=OpenCode Go)")
     print("  /list [search] - list OpenCode models")
@@ -576,8 +588,8 @@ def main(argv=None):
             models = [m for m in models if low in m.lower()]
         print("# OpenCode models available to this adapter")
         print(f"# default: {config['defaultModel']}  ({tier_of_model(config['defaultModel'])})")
-        print("# All providers configured in OpenCode are listed.")
-        print("# Set OPENCODE_HARNESS_PROVIDERS to narrow them.\n")
+        print("# OpenCode-branded providers are listed by default.")
+        print("# OPENCODE_HARNESS_PROVIDERS=\"lmstudio,openrouter\" adds others, \"all\" shows everything.\n")
         for tier_name in ("opencode", "opencode_go"):
             members = [m for m in models if tier_of_model(m) == tier_name]
             if not members:

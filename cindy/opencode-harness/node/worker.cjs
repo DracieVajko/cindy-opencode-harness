@@ -113,14 +113,24 @@ function providerOf(modelId) {
   return i === -1 ? 'other' : modelId.slice(0, i);
 }
 
+// Default: only the OpenCode-branded providers are shown (opencode, opencode-go,
+// opencode-zen, ...). Every other configured provider is hidden until enabled:
+//   OPENCODE_HARNESS_PROVIDERS="lmstudio,openrouter"   show these
+//   OPENCODE_HARNESS_PROVIDERS="all"                    show everything
 function providerFilter() {
-  const raw = (process.env.OPENCODE_HARNESS_PROVIDERS || '')
-    .split(',').map((x) => x.trim()).filter(Boolean);
-  return raw.length ? new Set(raw) : null;
+  const raw = (process.env.OPENCODE_HARNESS_PROVIDERS || '').trim();
+  if (raw === 'all') return { all: true };
+  const names = raw
+    ? raw.split(',').map((x) => x.trim()).filter(Boolean)
+    : ['opencode'];
+  return { all: false, names };
 }
 
-function isAllowedModel(modelId, filter) {
-  return filter ? filter.has(providerOf(modelId)) : true;
+function isAllowedModel(modelId) {
+  const filter = providerFilter();
+  if (filter.all) return true;
+  const provider = providerOf(modelId);
+  return filter.names.some((n) => provider === n || provider.startsWith(n + '-'));
 }
 
 readline.createInterface({ input: process.stdin }).on('line', async function (line) {
@@ -168,8 +178,7 @@ readline.createInterface({ input: process.stdin }).on('line', async function (li
           const m = await runCommand('opencode', ['models'], 60000);
           if (m.code === 0 && m.stdout) {
             const allLines = m.stdout.split('\n').map((l) => l.trim()).filter((l) => l.length > 0);
-            const filter = providerFilter();
-            modelCount = allLines.filter((id) => isAllowedModel(id, filter)).length;
+            modelCount = allLines.filter(isAllowedModel).length;
           }
         } catch {
           // 模型列表獲取失敗不影響可用性判斷
@@ -193,8 +202,7 @@ readline.createInterface({ input: process.stdin }).on('line', async function (li
           const allLines = m.stdout.split('\n')
             .map((l) => l.trim())
             .filter((l) => l.length > 0);
-          const filter = providerFilter();
-          models = allLines.filter((id) => isAllowedModel(id, filter));
+          models = allLines.filter(isAllowedModel);
         } else {
           error = m.stderr || `opencode models exited with code ${m.code}`;
         }
@@ -213,19 +221,18 @@ readline.createInterface({ input: process.stdin }).on('line', async function (li
       // 動態返回各分級的模型列表（每次重新從 opencode 獲取最新模型）
       try {
         const m = await runCommand('opencode', ['models'], 60000);
-        const filter = providerFilter();
         const tiers = {};
         if (m.code === 0 && m.stdout) {
           const allLines = m.stdout.split('\n')
             .map((l) => l.trim())
             .filter((l) => l.length > 0)
-            .filter((id) => isAllowedModel(id, filter));
+            .filter(isAllowedModel);
           for (const modelId of allLines) {
             const provider = providerOf(modelId);
             (tiers[provider] ||= []).push(modelId);
           }
         }
-        reply({ jsonrpc: '2.0', id, result: { tiers, filtered: Boolean(filter) } });
+        reply({ jsonrpc: '2.0', id, result: { tiers, filtered: !providerFilter().all } });
       } catch (err) {
         reply({
           jsonrpc: '2.0', id,

@@ -39,8 +39,8 @@ Cindy task ──► Cindy ──► plugin (node/opencode-acp.js) ──► `op
 
 ### Providers and models
 
-**All providers configured in OpenCode are available** - there is no
-hardcoded allowlist. That includes:
+**Every provider configured in OpenCode is available** - there is no
+hardcoded allowlist, only a default picker filter. That includes:
 
 - `opencode/*` - OpenCode free daily models,
 - `opencode-go/*` - OpenCode Go / subscription models (including the
@@ -51,10 +51,13 @@ hardcoded allowlist. That includes:
 The model list is read dynamically from `opencode models` every time, so new
 or removed models appear without a plugin update.
 
-Optional narrowing (default: everything):
+The picker shows only the **OpenCode-branded providers by default**
+(`opencode`, `opencode-go`, ...) so the list stays short. Everything else is one
+variable away:
 
 ```powershell
-$env:OPENCODE_HARNESS_PROVIDERS = "opencode,opencode-go"   # only these providers
+$env:OPENCODE_HARNESS_PROVIDERS = "lmstudio,openrouter"   # add these providers
+$env:OPENCODE_HARNESS_PROVIDERS = "all"                    # show every provider
 ```
 
 ### MCP servers, tools and config
