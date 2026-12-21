@@ -3,15 +3,17 @@
 An adapter that lets **Cindy** use the **OpenCode harness** (`opencode` CLI)
 the same way Cindy uses the **Pi harness**: one-shot `print` mode, `json`
 event-stream mode, and long-lived `rpc` mode over stdio. All model traffic
-goes through **OpenCode native providers only**: free daily models
-(`opencode/*`) and OpenCode Go paid models (`opencode-go/*`).
+goes through OpenCode, so **every provider configured in OpenCode** is
+available: free daily models (`opencode/*`), subscription models
+(`opencode-go/*`), local models (`lmstudio/*`, `unsloth/*`) and any other
+provider (`openrouter/*`, `omniroute/*`, ...).
 
-All other providers (`omniroute/*`, `openrouter/*`, `unsloth/*`, etc.) are
-intentionally excluded.
+Narrow the list with `OPENCODE_HARNESS_PROVIDERS="opencode,opencode-go"` if you
+only want some providers.
 
 ## Working project
 
-`C:\Users\Randall\Downloads\PC_Commands\AI\plugins\cindy-opencode-harness\mcp\opencode-adapter`
+`D:\AI\Plugins\CindyOpenCode\harness-plugin\mcp\opencode-adapter`
 
 ## Prerequisites
 

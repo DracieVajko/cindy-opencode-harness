@@ -5,11 +5,9 @@ Cindy <-> OpenCode harness adapter.
 Lets Cindy use the OpenCode harness (the `opencode` CLI) the same way it uses
 the Pi harness: one-shot print mode, JSONL event mode, and a long-lived RPC
 mode over stdio. All model traffic goes through OpenCode, so Cindy can reach
-OpenCode's own models only: free daily models (`opencode/*-free`), OpenCode Go
-paid models (`opencode-go/*`), and OmniRoute auto-routing (`omniroute/*`).
-
-Third-party providers aggregated by OpenCode (openrouter/*, unsloth/*, etc.)
-are intentionally excluded — only OpenCode native providers are exposed.
+every provider configured in OpenCode: free daily models (`opencode/*`),
+subscription models (`opencode-go/*`), local models (`lmstudio/*`, `unsloth/*`)
+and any other provider (`openrouter/*`, `omniroute/*`, ...).
 
 Works like Pi:
 
@@ -48,23 +46,26 @@ DEFAULT_CONFIG = {
     },
 }
 
-# OpenCode native provider prefixes — only these are exposed.
-# Third-party providers (omniroute/*, openrouter/*, unsloth/*, etc.) are excluded.
-OPENCODE_PREFIXES = ("opencode/", "opencode-go/")
+# Providers are whatever the user configured in OpenCode. Optional narrowing
+# via config "providers": [...] or OPENCODE_HARNESS_PROVIDERS="opencode,opencode-go".
+def provider_of(model_id):
+    return model_id.split("/", 1)[0] if "/" in model_id else "other"
 
 
-def is_opencode_model(model_id):
-    """Return True only for OpenCode native provider models."""
-    return model_id.startswith(OPENCODE_PREFIXES)
+def provider_filter():
+    raw = os.environ.get("OPENCODE_HARNESS_PROVIDERS", "")
+    names = [x.strip() for x in raw.split(",") if x.strip()]
+    return set(names) if names else None
+
+
+def is_allowed_model(model_id):
+    flt = provider_filter()
+    return flt is None or provider_of(model_id) in flt
 
 
 def tier_of_model(model_id):
-    """Dynamic tier classification by model prefix — no hardcoded model lists."""
-    if model_id.startswith("opencode-go/"):
-        return "opencode_go"
-    if model_id.startswith("opencode/"):
-        return "opencode"
-    return "unknown"
+    """Group by provider prefix - no hardcoded model lists."""
+    return provider_of(model_id)
 
 
 # ---------------------------------------------------------------------------
@@ -127,7 +128,7 @@ def catalog_models(force=False):
     if proc.returncode != 0:
         die(1, f"error: `opencode models` failed:\n{proc.stderr.strip()}")
     all_models = [line.strip() for line in proc.stdout.splitlines() if line.strip()]
-    _catalog = [m for m in all_models if is_opencode_model(m)]
+    _catalog = [m for m in all_models if is_allowed_model(m)]
     return _catalog
 
 
@@ -416,11 +417,9 @@ def cmd_rpc(args, config):
                       "default": config["defaultModel"]})
         elif ctype == "tiers":
             # Dynamic tiers — always reflect current OpenCode catalog
-            tiers = {"opencode": [], "opencode_go": []}
+            tiers = {}
             for m in catalog:
-                t = tier_of_model(m)
-                if t in tiers:
-                    tiers[t].append(m)
+                tiers.setdefault(tier_of_model(m), []).append(m)
             rpc_send({"id": rid, "type": "tiers", "tiers": tiers})
         elif ctype == "prompt":
             rpc_prompt(cmd, config, catalog)
@@ -442,8 +441,8 @@ def cmd_interactive(config):
     auto_approve = False
     print(f"cindy-opencode-adapter {ADAPTER_VERSION} (OpenCode CLI: {OPENCODE_BIN})")
     print(f"Default model: {model}  ({tier_of_model(model)})")
-    print("Only OpenCode native providers are exposed (opencode/* free daily, opencode-go/* paid).")
-    print("All other providers (omniroute/*, openrouter/*, unsloth/*, etc.) are excluded.\n")
+    print("All providers configured in OpenCode are available (free, subscription, local, third-party).")
+    print("Narrow with OPENCODE_HARNESS_PROVIDERS=\"opencode,opencode-go\" if you want.\n")
     print("Type a prompt and press Enter. Commands:")
     print("  /model <id>    - switch model (aliases: fd=free daily, go=OpenCode Go)")
     print("  /list [search] - list OpenCode models")
@@ -492,12 +491,10 @@ def cmd_interactive(config):
                     print(f"  ... ({len(models)} total)")
                 continue
             elif c == "/tiers":
-                tiers = {"opencode": [], "opencode_go": []}
+                tiers = {}
                 for m in catalog_models():
-                    t = tier_of_model(m)
-                    if t in tiers:
-                        tiers[t].append(m)
-                for tier_name in ("opencode", "opencode_go"):
+                    tiers.setdefault(tier_of_model(m), []).append(m)
+                for tier_name in sorted(tiers):
                     members = tiers[tier_name]
                     if members:
                         print(f"## {tier_name} ({len(members)})")
@@ -579,8 +576,8 @@ def main(argv=None):
             models = [m for m in models if low in m.lower()]
         print("# OpenCode models available to this adapter")
         print(f"# default: {config['defaultModel']}  ({tier_of_model(config['defaultModel'])})")
-        print("# Only OpenCode native providers (opencode/*, opencode-go/*, omniroute/*).")
-        print("# Third-party providers (openrouter/*, unsloth/*, etc.) are excluded.\n")
+        print("# All providers configured in OpenCode are listed.")
+        print("# Set OPENCODE_HARNESS_PROVIDERS to narrow them.\n")
         for tier_name in ("opencode", "opencode_go"):
             members = [m for m in models if tier_of_model(m) == tier_name]
             if not members:

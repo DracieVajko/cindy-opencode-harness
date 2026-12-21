@@ -21,7 +21,7 @@ async function publishHarnessStatus() {
   let message = 'OpenCode CLI not installed. Please run: npm install -g @opencode/cli';
   let version = null;
   let modelCount = 0;
-  let tiers = { opencode: [], opencode_go: [] };
+  let tiers = {};
 
   try {
     const check = await askWorker('opencode/check');
@@ -52,11 +52,9 @@ async function publishHarnessStatus() {
     }
   }
 
-  // 扁平化所有模型供 Cindy 模型選擇器使用
-  const allModels = [
-    ...tiers.opencode,
-    ...tiers.opencode_go,
-  ];
+  // Flatten every provider's models for Cindy's model picker.
+  const groups = Object.entries(tiers);
+  const allModels = groups.flatMap(([, models]) => models);
 
   const payload = {
     harnesses: [
@@ -69,9 +67,9 @@ async function publishHarnessStatus() {
         models: allModels.map((m) => ({
           id: m,
           name: m,
-          description: tierLabel(m),
-          group: tierOf(m),
-          efforts: tierEfforts(m),
+          description: providerLabel(providerOf(m)),
+          group: providerOf(m),
+          efforts: modelEfforts(m),
         })),
       },
     ],
@@ -93,30 +91,28 @@ async function publishHarnessStatus() {
   }
 }
 
-function tierOf(modelId) {
-  if (modelId.startsWith('opencode-go/')) return 'opencode_go';
-  if (modelId.startsWith('opencode/')) return 'opencode';
-  return 'unknown';
+function providerOf(modelId) {
+  const i = modelId.indexOf('/');
+  return i === -1 ? 'other' : modelId.slice(0, i);
 }
 
-function tierLabel(modelId) {
-  const t = tierOf(modelId);
-  const labels = {
-    opencode: 'OpenCode free daily model',
-    opencode_go: 'OpenCode Go paid model',
-    unknown: 'unknown',
-  };
-  return labels[t] || labels.unknown;
+const PROVIDER_LABELS = {
+  opencode: 'OpenCode free daily model',
+  'opencode-go': 'OpenCode Go (subscription) model',
+  lmstudio: 'LM Studio local model',
+  openrouter: 'OpenRouter model',
+  unsloth: 'Unsloth local model',
+  omniroute: 'OmniRoute model',
+};
+
+function providerLabel(provider) {
+  return PROVIDER_LABELS[provider] || `${provider} model`;
 }
 
-function tierEfforts(modelId) {
-  // Only paid models and some free models support thinking depth, return common tiers here
-  if (modelId.startsWith('opencode-go/')) {
-    return ['minimal', 'low', 'medium', 'high'];
-  }
-  if (modelId.startsWith('opencode/') && modelId.includes('-free')) {
-    return ['low', 'medium'];
-  }
+function modelEfforts(modelId) {
+  // Thinking depth is provider-specific; only expose the known ones.
+  if (modelId.startsWith('opencode-go/')) return ['minimal', 'low', 'medium', 'high'];
+  if (modelId.startsWith('opencode/') && modelId.includes('-free')) return ['low', 'medium'];
   return [];
 }
 

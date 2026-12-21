@@ -105,20 +105,22 @@ function runCommand(cmd, args, timeoutMs = 30000, candidateIdx = 0) {
   });
 }
 
-// 僅保留 OpenCode 原生供應商模型（opencode/* 免費每日、opencode-go/* 付費），排除 omniroute/*、openrouter/*, unsloth/* 等一切第三方
-function isOpenCodeModel(modelId) {
-  return modelId.startsWith('opencode/') || modelId.startsWith('opencode-go/');
+// Every provider the user configured in OpenCode is available (opencode free
+// daily, opencode-go subscription, openrouter, lmstudio, unsloth, omniroute...).
+// Optionally narrow it with OPENCODE_HARNESS_PROVIDERS="opencode,opencode-go".
+function providerOf(modelId) {
+  const i = modelId.indexOf('/');
+  return i === -1 ? 'other' : modelId.slice(0, i);
 }
 
-// 動態分級：根據模型前綴分類，不硬編碼具體模型名單
-function tierOfModel(modelId) {
-  if (modelId.startsWith('opencode-go/')) {
-    return 'opencode_go'; // 付費 OpenCode Go 模型
-  }
-  if (modelId.startsWith('opencode/')) {
-    return 'opencode'; // OpenCode 免費每日模型
-  }
-  return 'unknown';
+function providerFilter() {
+  const raw = (process.env.OPENCODE_HARNESS_PROVIDERS || '')
+    .split(',').map((x) => x.trim()).filter(Boolean);
+  return raw.length ? new Set(raw) : null;
+}
+
+function isAllowedModel(modelId, filter) {
+  return filter ? filter.has(providerOf(modelId)) : true;
 }
 
 readline.createInterface({ input: process.stdin }).on('line', async function (line) {
@@ -166,9 +168,8 @@ readline.createInterface({ input: process.stdin }).on('line', async function (li
           const m = await runCommand('opencode', ['models'], 60000);
           if (m.code === 0 && m.stdout) {
             const allLines = m.stdout.split('\n').map((l) => l.trim()).filter((l) => l.length > 0);
-            // 只計算 OpenCode 官方供應商的模型
-            const ocModels = allLines.filter(isOpenCodeModel);
-            modelCount = ocModels.length;
+            const filter = providerFilter();
+            modelCount = allLines.filter((id) => isAllowedModel(id, filter)).length;
           }
         } catch {
           // 模型列表獲取失敗不影響可用性判斷
@@ -192,8 +193,8 @@ readline.createInterface({ input: process.stdin }).on('line', async function (li
           const allLines = m.stdout.split('\n')
             .map((l) => l.trim())
             .filter((l) => l.length > 0);
-          // 僅返回 OpenCode 官方供應商的模型，排除 openrouter/*, unsloth/* 等第三方
-          models = allLines.filter(isOpenCodeModel);
+          const filter = providerFilter();
+          models = allLines.filter((id) => isAllowedModel(id, filter));
         } else {
           error = m.stderr || `opencode models exited with code ${m.code}`;
         }
@@ -212,20 +213,19 @@ readline.createInterface({ input: process.stdin }).on('line', async function (li
       // 動態返回各分級的模型列表（每次重新從 opencode 獲取最新模型）
       try {
         const m = await runCommand('opencode', ['models'], 60000);
-        const tiers = { opencode: [], opencode_go: [] };
+        const filter = providerFilter();
+        const tiers = {};
         if (m.code === 0 && m.stdout) {
           const allLines = m.stdout.split('\n')
             .map((l) => l.trim())
             .filter((l) => l.length > 0)
-            .filter(isOpenCodeModel);
+            .filter((id) => isAllowedModel(id, filter));
           for (const modelId of allLines) {
-            const t = tierOfModel(modelId);
-            if (tiers[t]) {
-              tiers[t].push(modelId);
-            }
+            const provider = providerOf(modelId);
+            (tiers[provider] ||= []).push(modelId);
           }
         }
-        reply({ jsonrpc: '2.0', id, result: { tiers } });
+        reply({ jsonrpc: '2.0', id, result: { tiers, filtered: Boolean(filter) } });
       } catch (err) {
         reply({
           jsonrpc: '2.0', id,

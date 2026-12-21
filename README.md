@@ -1,36 +1,88 @@
 # Cindy ↔ OpenCode Integration
 
-Single GitHub repository for the Cindy ↔ OpenCode integration. Two parts:
+Cindy can use **OpenCode as its task execution engine**: the agent you already
+have configured in OpenCode (providers, models, MCP servers, tools) becomes
+available inside Cindy tasks, the same way Cindy uses the Pi coding harness.
 
-| Folder | Purpose |
-|--------|---------|
-| `cindy/opencode-harness/` | Cindy plugin (ACP harness) — wraps OpenCode CLI as a Cindy task execution engine via ACP protocol. |
-| `mcp/opencode-adapter/` | Standalone CLI adapter — Pi-harness-compatible CLI (`--print`, `--mode json`, `--mode rpc`) backed by the `opencode` CLI. |
+This repository holds the integration:
 
-## Models — OpenCode native providers only
+| Folder | What it is |
+|--------|------------|
+| `cindy/opencode-harness/` | The Cindy plugin (ACP harness). Cindy starts it, it starts `opencode acp`, and ACP JSON-RPC is forwarded both ways. |
+| `mcp/opencode-adapter/` | A standalone CLI adapter (`adapter.py`) with a Pi-harness-compatible interface (`--print`, `--mode json`, `--mode rpc`), backed by the `opencode` CLI. Useful outside Cindy. |
 
-Only OpenCode's own providers are exposed. All other providers (`omniroute/*`,
-`openrouter/*`, `unsloth/*`, etc.) are **intentionally excluded**.
+## How the Cindy plugin works
 
-| Tier | Prefix | Description |
-|------|--------|-------------|
-| `opencode` | `opencode/*` | OpenCode free daily models — cost $0, no login |
-| `opencode_go` | `opencode-go/*` | OpenCode Go paid models — requires `opencode auth login` |
+```
+Cindy task ──► Cindy ──► plugin (node/opencode-acp.js) ──► `opencode acp` ──► OpenCode
+                            ▲                                     │
+                            └──────── ACP JSON-RPC (stdio) ◄───────┘
+```
 
-Model lists are fetched **dynamically** from `opencode models` at runtime — they
-always reflect the current OpenCode catalog, including new free and paid models
-as they are added or removed. No model names are hardcoded.
+- **Harness entry** (`node/opencode-acp.js`): Cindy selects OpenCode as the
+  engine for a task and starts this entry over stdio. It spawns
+  `opencode acp` and pipes Cindy's ACP JSON-RPC to OpenCode and its responses
+  back, unchanged. Sessions, tools, permission prompts, MCP servers and model
+  calls are all handled by OpenCode itself - the plugin does not reimplement
+  them.
+- **Plugin shell** (`main.js`, runs in Cindy's sandbox): on load it checks the
+  OpenCode CLI, reads the model list and publishes engine availability and
+  models to Cindy (`PUT /harnesses`). It also exposes two tools:
+  `opencode_check` (installed? version, model count) and
+  `opencode_list_models`.
+- **Node worker** (`node/worker.cjs`): runs `opencode --version` and
+  `opencode models`, groups models by provider and answers the plugin shell
+  over JSON-RPC.
+- **Sessions** are OpenCode sessions and live in OpenCode's own store
+  (`~/.local/share/opencode`). Cindy drives them; it does not keep a parallel
+  copy.
+
+### Providers and models
+
+**All providers configured in OpenCode are available** - there is no
+hardcoded allowlist. That includes:
+
+- `opencode/*` - OpenCode free daily models,
+- `opencode-go/*` - OpenCode Go / subscription models (including the
+  nonstop-free ones),
+- `openrouter/*`, `lmstudio/*`, `unsloth/*`, `omniroute/*` or anything else the
+  user added.
+
+The model list is read dynamically from `opencode models` every time, so new
+or removed models appear without a plugin update.
+
+Optional narrowing (default: everything):
+
+```powershell
+$env:OPENCODE_HARNESS_PROVIDERS = "opencode,opencode-go"   # only these providers
+```
+
+### MCP servers, tools and config
+
+The harness launches OpenCode with **your** normal configuration, so every MCP
+server, agent, tool, permission rule and auth entry that OpenCode sees is also
+available to Cindy tasks.
+
+If you want Cindy tasks isolated from your personal OpenCode account/session
+store instead, set:
+
+```powershell
+$env:OPENCODE_HARNESS_ISOLATE = "1"
+```
+
+Then the Cindy account directory passed by Cindy (`--cindy-account-dir`) is
+used as `OPENCODE_CONFIG_DIR` and `XDG_DATA_HOME`. Default is off, because
+isolation also hides your providers, auth and MCP servers.
 
 ## Installation
 
-### Cindy Plugin (`cindy/opencode-harness`)
+### Cindy plugin
 
-Install into Cindy via the plugin system. Provides the `opencode` ACP harness so
-Cindy can route tasks through OpenCode's own models only.
+Install `cindy/opencode-harness` through Cindy's plugin system (or import the
+packaged `.cindy`). Requirements: Cindy 1.9.0+, OpenCode CLI on `PATH`
+(`npm install -g @opencode/cli`).
 
-### CLI Adapter (`mcp/opencode-adapter`)
-
-Run standalone:
+### CLI adapter
 
 ```powershell
 python adapter.py --print "Your prompt"
@@ -38,31 +90,29 @@ python adapter.py --mode json "Your prompt" > events.jsonl
 python adapter.py --mode rpc
 ```
 
-Install on PATH:
+Put it on `PATH` with `.\install.ps1`.
 
-```powershell
-.\install.ps1
+## Troubleshooting
+
+| Symptom | Cause / fix |
+|---------|-------------|
+| Harness shows "not installed" | `opencode` is not on `PATH`; install with `npm install -g @opencode/cli` |
+| No models in the picker | `opencode models` fails or returns nothing - check `opencode auth login` and your provider config |
+| A provider is missing | It is not configured in OpenCode, or `OPENCODE_HARNESS_PROVIDERS` filters it out |
+| MCP tool missing in a task | The MCP server is not enabled in your OpenCode config (isolation off is required to see it) |
+
+## Repository layout
+
 ```
-
-## Repository structure
-
-```
-cindy-opencode-harness/
-├── cindy/
-│   └── opencode-harness/       # Cindy plugin (ghost.json, main.js, node/)
-│       ├── ghost.json
-│       ├── main.js
-│       ├── node/
-│       │   ├── worker.cjs
-│       │   └── opencode-acp.js
-│       ├── assets/icon.png
-│       └── *.cindy
-├── mcp/
-│   └── opencode-adapter/       # CLI adapter
-│       ├── adapter.py
-│       ├── config.json
-│       ├── install.ps1
-│       └── README.md
-├── README.md
-└── .gitignore
+CindyOpenCode/
+├── cindy/opencode-harness/     # Cindy plugin
+│   ├── ghost.json               # manifest (tools, harness, node worker)
+│   ├── main.js                  # sandbox shell: status + tools
+│   ├── node/
+│   │   ├── worker.cjs           # opencode CLI queries (models/tiers)
+│   │   └── opencode-acp.js       # ACP entry: pipes Cindy <-> `opencode acp`
+│   ├── assets/icon.png          # official OpenCode icon
+│   └── *.cindy                  # packaged builds (gitignored)
+├── mcp/opencode-adapter/        # standalone CLI adapter
+└── README.md
 ```

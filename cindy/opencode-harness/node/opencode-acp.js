@@ -75,11 +75,15 @@ if (accountDirIdx !== -1 && accountDirIdx + 1 < argv.length) {
 // ---- 环境变量 ----
 const env = { ...process.env };
 
-// OpenCode 账号/会话隔离目录（类似 CLAUDE_CONFIG_DIR / CODEX_HOME）。
-// Cindy 通过 --cydia-account-dir 注入，Worker 只对这一次启动生效，不改写用户全局配置。
-if (accountDir) {
-  env.OPENCODE_HOME = accountDir;
+// OpenCode account/session isolation (like CLAUDE_CONFIG_DIR / CODEX_HOME).
+// Cindy passes --cindy-account-dir, but by default we do NOT isolate: the user's
+// own OpenCode config (providers, MCP servers, auth, models) must stay available
+// so the harness has full OpenCode functionality. Set OPENCODE_HARNESS_ISOLATE=1
+// to run OpenCode against the Cindy account directory instead.
+const isolate = process.env.OPENCODE_HARNESS_ISOLATE === '1';
+if (accountDir && isolate) {
   env.OPENCODE_CONFIG_DIR = accountDir;
+  env.XDG_DATA_HOME = accountDir;
 }
 
 // ---- 工作目录（远程工作区时用空目录，避免碰到用户主目录/项目目录）----

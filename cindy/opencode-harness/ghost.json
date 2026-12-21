@@ -3,10 +3,10 @@
   "minCindyVersion": "1.9.0",
   "id": "opencode-harness",
   "name": "OpenCode Harness",
-  "description": "Run OpenCode as Cindy task execution engine (ACP harness). Only OpenCode native provider models: opencode/* free daily models, opencode-go/* paid models. Does not include omniroute/*, openrouter/*, unsloth/* or any third-party providers.",
-  "whenToUse": "Use when you want to run tasks through OpenCode: Cindy drives OpenCode as a task execution engine (ACP harness), using only OpenCode native provider models (opencode/*, opencode-go/*), excluding omniroute/* and third-party providers.",
-  "version": "1.0.7",
-  "releaseNotes": "Strictly limited to opencode/* and opencode-go/* native providers only. Removed omniroute/*, openrouter/*, unsloth/* and all non-OpenCode native models. Model list fetched dynamically from `opencode models`, no hardcoded model names. Single GitHub repo: cindy/ for Cindy plugin, mcp/ for CLI adapter.",
+  "description": "Run OpenCode as a Cindy task execution engine (ACP harness) with full OpenCode functionality: every provider and model configured in OpenCode (free, subscription, local, third-party), all MCP servers and tools, and sessions stored directly in OpenCode.",
+  "whenToUse": "Use when you want Cindy to drive OpenCode: all OpenCode sessions, providers, models, MCP servers and tools become available inside Cindy tasks, the same way Cindy uses the Pi coding harness.",
+  "version": "1.1.0",
+  "releaseNotes": "Full OpenCode functionality: no provider restriction (all configured providers, including daily free and nonstop free/subscription models), inherits your OpenCode config, auth and MCP servers, sessions run directly in OpenCode. Optional provider filter via OPENCODE_HARNESS_PROVIDERS; optional account isolation via OPENCODE_HARNESS_ISOLATE=1. Official OpenCode icon and accurate README.",
   "icon": "assets/icon.png",
   "command": "opencode",
   "entry": "main.js",
@@ -33,7 +33,9 @@
   "node": {
     "entry": "node/worker.cjs",
     "protocol": "json-rpc-stdio",
-    "entries": ["node/opencode-acp.js"],
+    "entries": [
+      "node/opencode-acp.js"
+    ],
     "lifecycle": "on-demand",
     "idleTimeoutSeconds": 120,
     "inheritEnv": true
