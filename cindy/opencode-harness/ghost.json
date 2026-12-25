@@ -5,15 +5,15 @@
   "name": "OpenCode Harness",
   "description": "Run OpenCode as a Cindy task execution engine (ACP harness) with full OpenCode functionality: sessions stored directly in OpenCode, your OpenCode config, auth and MCP servers, and every configured provider available (OpenCode-branded providers shown by default).",
   "whenToUse": "Use when you want Cindy to drive OpenCode: all OpenCode sessions, providers, models, MCP servers and tools become available inside Cindy tasks, the same way Cindy uses the Pi coding harness.",
-  "version": "1.1.2",
-  "releaseNotes": "Icon now uses the official OpenCode app icon (brand avatar, dark) exactly as published at opencode.ai/brand. No behaviour change from 1.1.1.",
+  "version": "1.1.7",
+  "releaseNotes": "Add OpenCode Go Plus and Go Teams: every OpenCode Go model is now also published in the model picker under the Go Plus and Go Teams providers (same underlying Go models — the plans differ only in server-side allowance, and the ACP entry maps the plan ids back to opencode-go when running). Plan availability is checked against the live Go catalog so aliases are only shown for plans that include the model. Free/Go publishing from 1.1.6 is unchanged: live catalog names and effort levels, refresh on picker open and every minute, stale models removed.",
   "icon": "assets/icon.png",
   "command": "opencode",
   "entry": "main.js",
   "tools": [
     {
       "name": "opencode_check",
-      "description": "Check if OpenCode CLI is installed locally, returns version and OpenCode native model count (only opencode/* and opencode-go/*).",
+      "description": "Check if OpenCode CLI is installed locally, returns version and OpenCode native model count (only opencode/* and opencode-go/*, incl. Go Plus / Go Teams plan aliases).",
       "parameters": {
         "type": "object",
         "properties": {},
@@ -22,7 +22,7 @@
     },
     {
       "name": "opencode_list_models",
-      "description": "List all available OpenCode native models (only opencode/* free daily and opencode-go/* paid), dynamically fetched from `opencode models`.",
+      "description": "List all available OpenCode native models (only opencode/* free daily and opencode-go/* paid, incl. the Go Plus / Go Teams plan aliases published in the picker), dynamically fetched from `opencode models`.",
       "parameters": {
         "type": "object",
         "properties": {},
@@ -54,5 +54,6 @@
         }
       }
     }
-  ]
+  ],
+  "launch": "resident"
 }

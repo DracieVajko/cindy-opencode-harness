@@ -44,12 +44,21 @@ hardcoded allowlist, only a default picker filter. That includes:
 
 - `opencode/*` - OpenCode free daily models,
 - `opencode-go/*` - OpenCode Go / subscription models (including the
-  nonstop-free ones),
+  nonstop-free ones). Go, Go Plus and Go Teams are plans over this single
+  provider (same endpoint/catalog/credential, different server-side quota),
+  so the picker also lists each Go model as `opencode-go-plus/*` and
+  `opencode-go-teams/*`; the ACP entry maps those ids back to `opencode-go/*`
+  before calling OpenCode,
 - `openrouter/*`, `lmstudio/*`, `unsloth/*`, `omniroute/*` or anything else the
   user added.
 
-The model list is read dynamically from `opencode models` every time, so new
-or removed models appear without a plugin update.
+The model list is read dynamically from OpenCode every time (the live model
+catalog API for display names and real reasoning effort levels, falling back to
+`opencode models`), so new or removed models appear without a plugin update.
+The resident plugin shell
+republishes it when Cindy opens the model picker (`harnesses-refresh-requested`),
+polls once a minute in the background, and replaces the whole list so models
+OpenCode no longer offers disappear from Cindy's picker.
 
 The picker shows only the **OpenCode-branded providers by default**
 (`opencode`, `opencode-go`, ...) so the list stays short. Everything else is one
