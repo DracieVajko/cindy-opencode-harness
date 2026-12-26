@@ -1,107 +1,39 @@
-const { spawn } = require('node:child_process');
 const readline = require('node:readline');
-const path = require('node:path');
-const fs = require('node:fs');
 const https = require('node:https');
+const { findOpenCode, startOpenCode, stopOpenCode } = require('./find-opencode.cjs');
+
+const NOT_INSTALLED = 'OpenCode CLI is not installed. Run: npm install -g @opencode/cli';
 
 function reply(message) {
   process.stdout.write(JSON.stringify(message) + '\n');
 }
 
-// Windows 上 opencode 是 POSIX shell 脚本，Node.spawn 需要 .cmd 批处理或 .exe。
-// 候选按优先级排序：先用 PATH 里的，再用用户 npm 全局目录，最後退回到裸命令名。
-const OPENCODE_CANDIDATES = [
-  'opencode.cmd',
-  'opencode',
-  path.join(process.env.APPDATA || '', 'npm', 'opencode.cmd'),
-  path.join(process.env.LOCALAPPDATA || '', 'Programs', 'npm', 'opencode.cmd'),
-];
-
-// 帶路徑的文件需實際存在；裸命令名需在 PATH 中查找
-function candidateExists(bin) {
-  if (bin.includes(path.sep) || bin.includes('/')) {
-    try {
-      return fs.existsSync(bin) && fs.statSync(bin).isFile();
-    } catch {
-      return false;
-    }
-  }
-  return whichInPath(bin);
-}
-
-function whichInPath(cmd) {
-  const pathEnv = process.env.PATH || '';
-  const dirs = pathEnv.split(path.delimiter);
-  const exts = process.platform === 'win32' ? ['', '.cmd', '.exe'] : [''];
-  for (const dir of dirs) {
-    if (!dir) continue;
-    for (const ext of exts) {
-      const full = path.join(dir, cmd + ext);
-      try {
-        if (fs.existsSync(full) && fs.statSync(full).isFile()) {
-          return true;
-        }
-      } catch {}
-    }
-  }
-  return false;
-}
-
-function findOpenCodeBin() {
-  for (const bin of OPENCODE_CANDIDATES) {
-    if (candidateExists(bin)) {
-      return bin;
-    }
-  }
-  // 都找不到就返回第一個，由 spawn 失敗後報錯或回退
-  return OPENCODE_CANDIDATES[0];
-}
-
-const useShell = process.platform === 'win32';
-
-function runCommand(cmd, args, timeoutMs = 30000, candidateIdx = 0) {
+function runCommand(args, timeoutMs = 30000) {
   return new Promise((resolve, reject) => {
-    const binary = candidateIdx < OPENCODE_CANDIDATES.length
-      ? OPENCODE_CANDIDATES[candidateIdx]
-      : cmd;
-    let stdout = '';
-    let stderr = '';
-    let child;
-    try {
-      child = spawn(binary, args, {
-        stdio: ['pipe', 'pipe', 'pipe'],
-        shell: useShell,
-      });
-    } catch (err) {
-      // 嘗試下一個候選
-      if (candidateIdx + 1 < OPENCODE_CANDIDATES.length) {
-        resolve(runCommand(cmd, args, timeoutMs, candidateIdx + 1));
-        return;
-      }
-      reject(err);
+    const bin = findOpenCode();
+    if (!bin) {
+      reject(Object.assign(new Error(NOT_INSTALLED), { code: 'ENOENT' }));
       return;
     }
+    let stdout = '';
+    let stderr = '';
     let timedOut = false;
+    const child = startOpenCode(bin, args, { stdio: ['ignore', 'pipe', 'pipe'] });
     const timer = setTimeout(() => {
       timedOut = true;
-      try { child.kill('SIGTERM'); } catch {}
-      reject(new Error(`command timed out after ${timeoutMs}ms`));
+      stopOpenCode(child);
+      reject(new Error(`opencode ${args[0]} timed out after ${timeoutMs / 1000} s`));
     }, timeoutMs);
-
-    child.stdout.on('data', (d) => { stdout += d.toString(); });
-    child.stderr.on('data', (d) => { stderr += d.toString(); });
+    // setEncoding keeps a character that is split between two chunks whole.
+    child.stdout.setEncoding('utf8').on('data', (text) => { stdout += text; });
+    child.stderr.setEncoding('utf8').on('data', (text) => { stderr += text; });
     child.on('error', (err) => {
       clearTimeout(timer);
-      if (err.code === 'ENOENT' && candidateIdx + 1 < OPENCODE_CANDIDATES.length) {
-        resolve(runCommand(cmd, args, timeoutMs, candidateIdx + 1));
-        return;
-      }
       reject(err);
     });
     child.on('close', (code) => {
       clearTimeout(timer);
-      if (timedOut) return;
-      resolve({ code, stdout: stdout.trim(), stderr: stderr.trim() });
+      if (!timedOut) resolve({ code, stdout: stdout.trim(), stderr: stderr.trim() });
     });
   });
 }
@@ -321,24 +253,24 @@ async function probeStatus(opts = {}) {
   let installed = false;
   let version = null;
   let reason = 'not-installed';
-  let message = 'OpenCode CLI 未安裝。請先運行：npm install -g @opencode/cli';
+  let message = NOT_INSTALLED;
   let models;
   let modelDetails;
   let modelsError = null;
 
   try {
-    const v = await runCommand('opencode', ['--version'], 15000);
+    const v = await runCommand(['--version'], 15000);
     if (v.code === 0) {
       installed = true;
       version = v.stdout.replace(/^opencode\s*/i, '').trim() || 'unknown';
       reason = null;
       message = null;
     } else {
-      reason = 'not-installed';
-      message = 'OpenCode CLI 未找到或不可運行。';
+      reason = 'error';
+      message = `opencode --version failed with code ${v.code}. ${v.stderr}`.trim().slice(0, 200);
     }
   } catch (err) {
-    reason = 'error';
+    reason = err.code === 'ENOENT' ? 'not-installed' : 'error';
     message = err.message || String(err);
   }
 
@@ -346,7 +278,7 @@ async function probeStatus(opts = {}) {
     // Prefer OpenCode's own model catalog API: it carries the same display
     // names the OpenCode app shows, plus enabled/status flags.
     try {
-      const api = await runCommand('opencode', ['api', 'GET', '/api/model'], 60000);
+      const api = await runCommand(['api', 'GET', '/api/model'], 60000);
       if (api.code === 0) {
         const details = parseApiModelDetails(api.stdout);
         if (details && details.length > 0) {
@@ -360,7 +292,7 @@ async function probeStatus(opts = {}) {
 
     if (!models) {
       try {
-        const m = await runCommand('opencode', ['models'], 60000);
+        const m = await runCommand(['models'], 60000);
         if (m.code === 0) {
           models = parseModels(m.stdout);
           modelDetails = models.map((id) => ({ id, name: id, provider: providerOf(id) }));
@@ -400,6 +332,10 @@ readline.createInterface({ input: process.stdin }).on('line', async function (li
     return;
   }
 
+  if (!request || typeof request !== 'object') {
+    reply({ jsonrpc: '2.0', id: null, error: { code: -32600, message: 'Invalid request' } });
+    return;
+  }
   const { method, params, id } = request;
 
   try {
@@ -428,7 +364,7 @@ readline.createInterface({ input: process.stdin }).on('line', async function (li
       let error = null;
 
       try {
-        const m = await runCommand('opencode', ['models'], 60000);
+        const m = await runCommand(['models'], 60000);
         if (m.code === 0) {
           models = parseModels(m.stdout);
         } else {
@@ -468,9 +404,9 @@ readline.createInterface({ input: process.stdin }).on('line', async function (li
     }
 
     if (method === 'opencode/tiers') {
-      // 動態返回各分級的模型列表（每次重新從 opencode 獲取最新模型）
+      // Models grouped by provider, read from OpenCode on every call.
       try {
-        const m = await runCommand('opencode', ['models'], 60000);
+        const m = await runCommand(['models'], 60000);
         if (m.code !== 0) {
           throw new Error(m.stderr || `opencode models exited with code ${m.code}`);
         }

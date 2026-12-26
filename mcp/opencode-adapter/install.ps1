@@ -1,5 +1,5 @@
 # install.ps1 — Set up the Cindy ↔ OpenCode adapter on PATH
-# Run:  C:\Users\Randall\Downloads\PC_Commands\ai\cindy-opencode-adapter\install.ps1
+# Run:  .\install.ps1
 
 $ErrorActionPreference = "Stop"
 
@@ -21,7 +21,7 @@ if (-not $oc) {
     Write-Host "OpenCode CLI found: $($oc.Source)"
 }
 
-# Make sure C:\Users\Randall\bin exists and is on PATH for this user
+# Make sure %USERPROFILE%\bin exists and is on PATH for this user
 if (-not (Test-Path $binDir)) {
     New-Item -ItemType Directory -Path $binDir | Out-Null
     Write-Host "Created $binDir"
@@ -39,5 +39,5 @@ if (-not $newPath -or $newPath -notlike "*$binDir*") {
 $bat = "@echo off`r`npython `"$adapter`" %*`r`n"
 [System.IO.File]::WriteAllText($shim, $bat)
 Write-Host "Created shim: $shim"
-Write-Host "Try:  opencode-cindy --print \"PING_OK\""
+Write-Host 'Try:  opencode-cindy --print "PING_OK"'
 Write-Host "Try:  opencode-cindy --list-models"

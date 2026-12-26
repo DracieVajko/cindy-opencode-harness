@@ -1,13 +1,9 @@
 {
   "name": "cindy-opencode-adapter",
   "version": "1.0.0",
-  "description": "",
-  "main": "index.js",
+  "private": true,
+  "description": "Command-line adapter for the OpenCode CLI (Python).",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
-  },
-  "keywords": [],
-  "author": "",
-  "license": "ISC",
-  "type": "commonjs"
+    "test": "python test_adapter.py"
+  }
 }

@@ -33,7 +33,25 @@ import sys
 
 ADAPTER_DIR = os.path.dirname(os.path.abspath(__file__))
 ADAPTER_VERSION = "1.0.0"
-OPENCODE_BIN = os.environ.get("OPENCODE_BIN") or shutil.which("opencode") or "opencode"
+
+# Windows looks into the current folder before PATH unless this is set, so an
+# opencode.cmd lying in a project would run instead of the real CLI.
+os.environ.setdefault("NoDefaultCurrentDirectoryInExePath", "1")
+
+
+def find_opencode():
+    found = os.environ.get("OPENCODE_BIN") or shutil.which("opencode") or "opencode"
+    if found.lower().endswith((".cmd", ".bat")):
+        # cmd.exe would interpret &, | and % inside a prompt. The npm shim only
+        # starts this program, so start it directly.
+        exe = os.path.join(os.path.dirname(found), "node_modules", "@opencode", "cli", "bin", "opencode.exe")
+        if os.path.isfile(exe):
+            return exe
+    return found
+
+
+OPENCODE_BIN = find_opencode()
+_CMD_SPECIAL = re.compile(r'["%&|<>^!\r\n]')
 
 DEFAULT_MODEL = "opencode/nemotron-3.5-lightning-free"
 
@@ -89,14 +107,16 @@ def die(code, message):
 
 def load_config(config_dir=None):
     config = json.loads(json.dumps(DEFAULT_CONFIG))  # deep copy
-    candidates = []
+    # Later files win: bundled, project, --config-dir, OPENCODE_CINDY_CONFIG.
+    candidates = [
+        os.path.join(ADAPTER_DIR, "config.json"),
+        os.path.join(os.getcwd(), ".opencode-cindy", "config.json"),
+    ]
     if config_dir:
         candidates.append(os.path.join(config_dir, "config.json"))
-    candidates.append(os.path.join(os.getcwd(), ".opencode-cindy", "config.json"))
-    candidates.append(os.path.join(ADAPTER_DIR, "config.json"))
     env = os.environ.get("OPENCODE_CINDY_CONFIG")
     if env:
-        candidates.insert(0, env)
+        candidates.append(env)
     for path in candidates:
         if path and os.path.isfile(path):
             try:
@@ -130,7 +150,7 @@ def catalog_models(force=False):
     try:
         proc = subprocess.run(
             [OPENCODE_BIN, "models"],
-            capture_output=True, text=True, timeout=120,
+            capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=120,
         )
     except FileNotFoundError:
         die(1, f"error: OpenCode CLI not found ('{OPENCODE_BIN}' is not on PATH). "
@@ -191,8 +211,8 @@ def expand_prompt(prompt):
             with open(path, "r", encoding="utf-8") as fh:
                 body = fh.read()
             return f"\n[contents of {path}]\n{body}\n[end of {path}]\n"
-        except OSError as exc:
-            return f"[could not read {path}: {exc}]"
+        except (OSError, UnicodeDecodeError, ValueError):
+            return m.group(0)  # an e-mail address or a decorator, not a file
     return _FILE_TOKEN.sub(repl, prompt)
 
 
@@ -201,8 +221,10 @@ def assemble_prompt(args):
     if not sys.stdin.isatty():
         parts.append(sys.stdin.read())
     if args.message:
-        parts.append(" ".join(args.message))
-    return expand_prompt("\n".join(p for p in parts if p))
+        # Only what the user typed may name files. Piped text (a diff, a mail) is
+        # data: an "@C:/secret.txt" inside it must not be read and sent away.
+        parts.append(expand_prompt(" ".join(args.message)))
+    return "\n".join(p for p in parts if p)
 
 
 # ---------------------------------------------------------------------------
@@ -212,6 +234,10 @@ def assemble_prompt(args):
 def build_run_cmd(model=None, session=None, continue_=False, fork=False,
                   auto=False, thinking=None, title=None, archived=False):
     cmd = [OPENCODE_BIN, "run", "--format", "json"]
+    if thinking and thinking != "off":
+        cmd.append("--thinking")
+        if model and "#" not in model:
+            model = f"{model}#{thinking}"  # OpenCode takes the level as a model variant
     if model:
         cmd += ["--model", model]
     if session:
@@ -222,8 +248,6 @@ def build_run_cmd(model=None, session=None, continue_=False, fork=False,
         cmd.append("--fork")
     if auto:
         cmd.append("--auto")
-    if thinking:
-        cmd.append("--thinking")
     if title:
         cmd += ["--title", title]
     if archived:
@@ -248,17 +272,24 @@ class OpenCodeRun:
 
     def run(self, on_event=None):
         # Short prompts travel as a `-- <message>` argument; long prompts go
-        # via stdin to avoid OS argument-length limits.
+        # via stdin to avoid OS argument-length limits. So does every prompt when
+        # only a .cmd shim is available, because cmd.exe would interpret it.
         cmd = list(self.cmd)
+        shim = cmd[0].lower().endswith((".cmd", ".bat"))
+        if shim and any(_CMD_SPECIAL.search(arg) for arg in cmd[1:]):
+            self.error = {"type": "adapter", "message": "model, session and title may not contain \" % & | < > ^ !"}
+            return self
         kwargs = {}
-        if len(self.prompt) > 2000:
+        if shim or len(self.prompt) > 2000:
             kwargs["input"] = self.prompt
         else:
+            kwargs["stdin"] = subprocess.DEVNULL
             cmd += ["--", self.prompt]
         try:
             proc = subprocess.run(
                 cmd,
-                capture_output=True, text=True, timeout=600, **kwargs,
+                capture_output=True, text=True, encoding="utf-8", errors="replace",
+                timeout=600, **kwargs,
             )
         except FileNotFoundError:
             die(1, f"error: OpenCode CLI not found ('{OPENCODE_BIN}' is not on PATH). "
@@ -411,6 +442,10 @@ def cmd_rpc(args, config):
             rpc_send({"id": None, "type": "error",
                       "error": {"type": "adapter", "message": f"invalid JSON: {exc}"}})
             continue
+        if not isinstance(cmd, dict):
+            rpc_send({"id": None, "type": "error",
+                      "error": {"type": "adapter", "message": "expected a JSON object"}})
+            continue
         ctype = cmd.get("type")
         rid = cmd.get("id")
         if ctype == "shutdown":
@@ -434,7 +469,11 @@ def cmd_rpc(args, config):
                 tiers.setdefault(tier_of_model(m), []).append(m)
             rpc_send({"id": rid, "type": "tiers", "tiers": tiers})
         elif ctype == "prompt":
-            rpc_prompt(cmd, config, catalog)
+            try:
+                rpc_prompt(cmd, config, catalog)
+            except SystemExit:  # die() has written the reason to stderr
+                rpc_send({"id": rid, "type": "error",
+                          "error": {"type": "adapter", "message": "the prompt could not be run; see stderr"}})
         else:
             rpc_send({"id": rid, "type": "error",
                       "error": {"type": "adapter", "message": f"unknown command type: {ctype}"}})
@@ -530,8 +569,7 @@ def cmd_interactive(config):
                 continue
         cmd = build_run_cmd(model=model, session=session, continue_=continue_mode,
                             auto=auto_approve)
-        cmd += ["--", expand_prompt(prompt)]
-        run = OpenCodeRun(cmd, model).run()
+        run = OpenCodeRun(cmd, model, expand_prompt(prompt)).run()
         if run.error:
             print(f"[error] {run.error}", file=sys.stderr)
         else:
@@ -577,6 +615,10 @@ def build_parser():
 
 
 def main(argv=None):
+    # A Windows pipe or console is not UTF-8 by default.
+    for stream in (sys.stdin, sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="replace")
     parser = build_parser()
     args = parser.parse_args(argv)
     config = load_config(args.config_dir)
@@ -590,10 +632,8 @@ def main(argv=None):
         print(f"# default: {config['defaultModel']}  ({tier_of_model(config['defaultModel'])})")
         print("# OpenCode-branded providers are listed by default.")
         print("# OPENCODE_HARNESS_PROVIDERS=\"lmstudio,openrouter\" adds others, \"all\" shows everything.\n")
-        for tier_name in ("opencode", "opencode_go"):
+        for tier_name in sorted({tier_of_model(m) for m in models}):
             members = [m for m in models if tier_of_model(m) == tier_name]
-            if not members:
-                continue
             print(f"## {tier_name} ({len(members)})")
             for m in members:
                 print(f"  {m}")

@@ -22,7 +22,8 @@ Cindy task ──► Cindy ──► plugin (node/opencode-acp.js) ──► `op
 - **Harness entry** (`node/opencode-acp.js`): Cindy selects OpenCode as the
   engine for a task and starts this entry over stdio. It spawns
   `opencode acp` and pipes Cindy's ACP JSON-RPC to OpenCode and its responses
-  back, unchanged. Sessions, tools, permission prompts, MCP servers and model
+  back. The only change is that Go Plus / Go Teams model ids become `opencode-go`.
+  Sessions, tools, permission prompts, MCP servers and model
   calls are all handled by OpenCode itself - the plugin does not reimplement
   them.
 - **Plugin shell** (`main.js`, runs in Cindy's sandbox): on load it checks the
@@ -90,13 +91,20 @@ isolation also hides your providers, auth and MCP servers.
 
 ### Cindy plugin
 
-Install `cindy/opencode-harness` through Cindy's plugin system (or import the
-packaged `.cindy`). Requirements: Cindy 1.9.0+, OpenCode CLI on `PATH`
-(`npm install -g @opencode/cli`).
+1. Install the OpenCode CLI: `npm install -g @opencode/cli` (needs Node.js).
+2. Get `opencode-harness-<version>.cindy`: from the
+   [Releases page](https://github.com/DracieVajko/cindy-opencode-harness/releases)
+   when a release is published, or build it with
+   `python tools/package_plugin.py cindy/opencode-harness`, which writes it to `dist/`.
+3. Import the file on Cindy's plugin page. Cindy 1.9.0 or newer is required.
+
+There is no settings page: the options are the environment variables above, read
+when Cindy starts.
 
 ### CLI adapter
 
 ```powershell
+cd mcp/opencode-adapter
 python adapter.py --print "Your prompt"
 python adapter.py --mode json "Your prompt" > events.jsonl
 python adapter.py --mode rpc
@@ -108,7 +116,7 @@ Put it on `PATH` with `.\install.ps1`.
 
 | Symptom | Cause / fix |
 |---------|-------------|
-| Harness shows "not installed" | `opencode` is not on `PATH`; install with `npm install -g @opencode/cli` |
+| Harness shows "not installed" | The OpenCode CLI is missing or only visible in another account; install with `npm install -g @opencode/cli` |
 | No models in the picker | `opencode models` fails or returns nothing - check `opencode auth login` and your provider config |
 | A provider is missing | It is not configured in OpenCode, or `OPENCODE_HARNESS_PROVIDERS` filters it out |
 | MCP tool missing in a task | The MCP server is not enabled in your OpenCode config (isolation off is required to see it) |
@@ -121,10 +129,22 @@ CindyOpenCode/
 │   ├── ghost.json               # manifest (tools, harness, node worker)
 │   ├── main.js                  # sandbox shell: status + tools
 │   ├── node/
+│   │   ├── find-opencode.cjs    # finds and starts the OpenCode CLI
 │   │   ├── worker.cjs           # opencode CLI queries (models/tiers)
 │   │   └── opencode-acp.js       # ACP entry: pipes Cindy <-> `opencode acp`
 │   ├── assets/icon.png          # official OpenCode icon
 │   └── *.cindy                  # packaged builds (gitignored)
+├── tests/                       # node --test, with a fake OpenCode CLI
+├── tools/package_plugin.py      # builds the .cindy file
 ├── mcp/opencode-adapter/        # standalone CLI adapter
 └── README.md
 ```
+
+## Tests
+
+```bash
+node --test
+python mcp/opencode-adapter/test_adapter.py
+```
+
+Both use a fake OpenCode CLI, so no model is called.

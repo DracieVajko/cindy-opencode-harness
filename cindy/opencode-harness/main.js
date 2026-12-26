@@ -154,7 +154,7 @@ async function buildPayload() {
       id: HARNESS_ID,
       available: false,
       reason: status.reason || 'not-installed',
-      message: status.message || 'OpenCode CLI not installed. Please run: npm install -g @opencode/cli',
+      message: status.message || 'OpenCode CLI is not installed. Run: npm install -g @opencode/cli',
     };
     return { harnesses: [unavailable] };
   }
@@ -239,7 +239,6 @@ cindy.onHostMessage(async function (msg) {
 
   const tool = msg.tool;
   const callId = msg.callId;
-  const args = msg.args || {};
 
   try {
     if (tool === 'opencode_check') {
@@ -277,7 +276,7 @@ cindy.onHostMessage(async function (msg) {
     // Undeclared tool
     await cindy.send({
       type: 'tool-result', callId, ok: false,
-      errorCode: 'UNKNOWN_TOOL', message: `未知工具: ${tool}`,
+      errorCode: 'UNKNOWN_TOOL', message: `Unknown tool: ${tool}`,
     });
   } catch (err) {
     await cindy.send({

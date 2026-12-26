@@ -8,21 +8,17 @@ available: free daily models (`opencode/*`), subscription models
 (`opencode-go/*`), local models (`lmstudio/*`, `unsloth/*`) and any other
 provider (`openrouter/*`, `omniroute/*`, ...).
 
-Narrow the list with `OPENCODE_HARNESS_PROVIDERS="opencode,opencode-go"` if you
-only want some providers.
-
-## Working project
-
-`D:\AI\Plugins\CindyOpenCode\harness-plugin\mcp\opencode-adapter`
+The model list shows the OpenCode providers by default;
+`OPENCODE_HARNESS_PROVIDERS="lmstudio,openrouter"` (or `all`) changes it.
 
 ## Prerequisites
 
-* Node.js (bundled with Cindy's machine already)
+* Python 3 and Node.js
 * OpenCode CLI:
 
 ```powershell
 npm install -g @opencode/cli
-opencode --version   # v2.5.1
+opencode --version
 ```
 
 Free daily models (`opencode/*-free`) work with no login. Paid OpenCode Go
@@ -40,7 +36,6 @@ models (`opencode-go/*`) need credentials: `opencode auth login <provider>`.
 ## Quick test
 
 ```powershell
-cd C:\Users\Randall\Downloads\PC_Commands\AI\plugins\cindy-opencode-harness\mcp\opencode-adapter
 python adapter.py --list-models
 python adapter.py --print "Say PING_OK"
 python adapter.py --model opencode-go/qwen4-max --print "Say PONG"
@@ -52,13 +47,13 @@ stderr with `-v`. Free models show `cost=0`.
 ## Models — dynamic, always current
 
 Model lists are fetched live from `opencode models` at runtime. Only models
-matching `opencode/*` or `opencode-go/*` prefixes are shown — no third-party
-providers.
+of the OpenCode providers are shown unless `OPENCODE_HARNESS_PROVIDERS` names
+others (or is `all`).
 
 | Tier | Prefix | Description |
 |------|--------|-------------|
 | `opencode` | `opencode/*` | Free daily models — cost $0, no login |
-| `opencode_go` | `opencode-go/*` | Paid OpenCode Go models — `opencode auth login` required |
+| `opencode-go` | `opencode-go/*` | Paid OpenCode Go models — `opencode auth login` required |
 
 ## Modes (Pi-harness-compatible)
 
@@ -117,8 +112,8 @@ Server → stdout: `{"id":1,"type":"response","ok":true,...}` followed by
 .\install.ps1
 ```
 
-This creates `C:\Users\Randall\bin\opencode-cindy.bat` (that folder is already
-on your PATH) pointing at `adapter.py`. After that:
+This creates `%USERPROFILE%\bin\opencode-cindy.bat` pointing at `adapter.py` and
+adds that folder to your user PATH. After that:
 
 ```powershell
 opencode-cindy --print "Hello from Cindy via OpenCode"
@@ -132,6 +127,8 @@ it invokes Pi (`pi --print ...`, `pi --mode json ...`, `pi --mode rpc`).
 * Session ids come from OpenCode itself (they start with `ses...`); pass them
   with `--session` / `-s`. `-c` / `--continue` continues OpenCode's last
   session.
-* `@path/to/file` in a prompt is expanded to the file's contents (Pi parity).
-* `--thinking`, `--fork`, `--auto`, `--title`, `--archived` pass through to
+* `@path/to/file` in a typed prompt is replaced with the file's contents (Pi
+  parity). Text piped through stdin is never expanded.
+* `--thinking <level>` runs the model variant of that name and shows thinking.
+* `--fork`, `--auto`, `--title`, `--archived` pass through to
   `opencode run`.
