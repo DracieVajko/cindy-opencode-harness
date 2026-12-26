@@ -148,3 +148,10 @@ python mcp/opencode-adapter/test_adapter.py
 ```
 
 Both use a fake OpenCode CLI, so no model is called.
+
+## License
+
+MIT. See [LICENSE](LICENSE).
+
+The OpenCode name and icon (`cindy/opencode-harness/assets/icon.png`) belong to their
+owners and are not covered by this license.
