@@ -44,8 +44,17 @@ function findOpenCode(env = process.env) {
 // `args` must be fixed words from this plugin: a .cmd file needs cmd.exe.
 function startOpenCode(bin, args, options = {}) {
   const base = { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true, ...options };
-  if (/\.(cmd|bat)$/i.test(bin)) return spawn(`"${bin}" ${args.join(' ')}`, { ...base, shell: true });
-  return spawn(bin, args, base);
+  if (WINDOWS && /\.(cmd|bat)$/i.test(bin)) {
+    // /s /c strips the outer quote pair, leaving a correctly quoted command
+    // even when bin contains spaces (the sandbox test uses "open code").
+    const command = `"${bin}"${args.length ? ' ' + args.join(' ') : ''}`;
+    return spawn(process.env.ComSpec || 'cmd.exe', ['/d', '/s', '/c', `"${command}"`], {
+      ...base,
+      shell: false,
+      windowsVerbatimArguments: true,
+    });
+  }
+  return spawn(bin, args, { ...base, shell: false });
 }
 
 function stopOpenCode(child) {
